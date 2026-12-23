@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { sb, configured, store, type Profile } from "./lib";
 import Judge from "./Judge";
 import Admin from "./Admin";
+import Setup from "./Setup";
 
 export default function App() {
   const [me, setMe] = useState<Profile | null | undefined>(undefined);
@@ -27,6 +28,7 @@ export default function App() {
 
   const signOut = async () => { await sb.auth.signOut({ scope: "local" }); setMe(null); };
   if (!configured) return <main><h1>SARAS Award Desk</h1><p className="warn">The database is not connected yet. No marks can be entered.</p></main>;
+  if (location.hash.startsWith("#/setup")) return <Setup />;
   if (me === undefined) return <main><p>Loading…</p></main>;
   if (!me) return (
     <main className="login">

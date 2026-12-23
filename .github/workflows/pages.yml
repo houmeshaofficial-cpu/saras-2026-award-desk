@@ -10,8 +10,8 @@ jobs:
         with: { node-version: 22 }
       - run: cd app && npm ci && npm run build
         env:
-          VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          VITE_SUPABASE_URL: https://ufbndysjfgjvqgthfwmm.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_U1-SlBuRKwc7BvqAebAG2w_eBmbGjiU # public key; access rules are enforced by the database
       - uses: actions/upload-pages-artifact@v3
         with: { path: app/dist }
   deploy:
