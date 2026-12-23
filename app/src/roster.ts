@@ -1,18 +1,20 @@
 // Turns the dashboard's registration data into the award roster. Member names, phones and stay details are dropped here.
-export type Raw = { rows: unknown[][]; stalls: unknown[][] };
+export type Raw = { rows: unknown[][]; stalls: unknown[][]; depts?: unknown[][] };
 export type ImportStall = { id: string; row: string; num: number; size: string; affiliation: string; state: string; eligible: boolean; reason: string };
 export type ImportShg = { stall: string; name: string; affiliation: string; block: string; state: string; products: string };
 const CODE: Record<string, string> = { "West Tripura": "WT", Gomati: "GM", "South Tripura": "ST", "North Tripura": "NT", Dhalai: "DH", Khowai: "KH", Unakoti: "UN", Sepahijala: "SP", TULM: "TU", "Out side States": "VS" };
 
 export function buildRoster(j: Raw) {
   const warnings: string[] = [];
+  const dept = new Map<string, string>();
+  for (const r of j.depts ?? []) for (const id of String(r[2] ?? "").split(/[,;/]/)) if (id.trim()) dept.set(id.trim().toUpperCase(), String(r[0] ?? "").trim());
   const stalls: ImportStall[] = j.stalls.filter((r) => r[3]).map((r) => {
     const [own, blk, size, no, type, n] = r.map((x) => String(x ?? "").trim());
     const id = no.toUpperCase();
     const food = blk === "Food Court" || type === "Food" || id.startsWith("FS-");
     let affiliation = CODE[own] ?? "VERIFY", reason = "";
     if (food) { affiliation = "FS"; reason = "Food service stall"; }
-    else if (own === "Department Stall") { affiliation = "X"; reason = "Line department / bank stall"; }
+    else if (own === "Department Stall") { affiliation = "X"; reason = `Line department / bank${dept.get(id) ? `: ${dept.get(id)}` : " stall"}`; }
     else if (!(Number(n) > 0)) { affiliation = "VAC"; reason = "Vacant"; }
     else if (affiliation === "VERIFY") reason = `Listed as "${own}": district or group to be verified`;
     return { id, row: food ? "FS" : blk, num: Number(id.split("-").pop()) || 0, size, affiliation, state: "", eligible: !reason, reason };
@@ -41,4 +43,14 @@ export function buildRoster(j: Raw) {
   }
   for (const s of stalls) if (s.eligible && !shgs.some((x) => x.stall === s.id)) warnings.push(`Stall ${s.id} is booked but has no SHG name`);
   return { stalls, shgs, warnings };
+}
+
+/** Every stall whose group or SHG list on the dashboard differs from the Award Desk. */
+export function compare(p: ReturnType<typeof buildRoster>, now: { id: string; affiliation: string }[], names: (id: string) => string[]) {
+  const key = (l: string[]) => [...new Set(l.map((x) => x.toLowerCase().replace(/\s+/g, " ").trim()))].sort().join("|");
+  const here = new Map(now.map((s) => [s.id, s]));
+  return p.stalls.flatMap((s) => { const n = p.shgs.filter((x) => x.stall === s.id).map((x) => x.name), h = here.get(s.id), m = names(s.id);
+    return !h ? [{ Stall: s.id, Difference: "Not in the Award Desk", Dashboard: n.join(", "), "Award Desk": "" }]
+      : key(n) !== key(m) ? [{ Stall: s.id, Difference: "SHG", Dashboard: n.join(", "), "Award Desk": m.join(", ") }]
+      : h.affiliation !== s.affiliation ? [{ Stall: s.id, Difference: "District / group", Dashboard: s.affiliation, "Award Desk": h.affiliation }] : []; });
 }

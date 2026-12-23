@@ -4,8 +4,8 @@ import GroundMap from "./Map";
 import { useLive } from "./live";
 import { Emblem } from "./ui";
 import { layout, serpentine } from "./layout";
-import { buildRoster } from "./roster";
-import { AWARDS, workbook, backup, download, parseNominations, recipients } from "./export";
+import { buildRoster, compare } from "./roster";
+import { AWARDS, workbook, backup, download, parseNominations, guessPhoto, recipients } from "./export";
 
 const DASH = "https://script.google.com/macros/s/AKfycbzJGWFkvvbWJRQ7HqbS9SX8WDzevm07vumxwfrUj4g8SfJcvsFDJUbvwyaUwNv3L-Yk/exec";
 type Row = Record<string, unknown>;
@@ -100,6 +100,7 @@ function Roster({ d, act }: P) {
     </div>
     {preview && <div className="sheet"><h3>Import preview</h3><p>{preview.stalls.length} stalls · {preview.stalls.filter((s) => s.eligible).length} eligible · {count(preview.stalls)}<br />{preview.shgs.length} stall–SHG records. Existing stalls are not overwritten. Member names and phone numbers are not imported.</p>
       <details><summary>{preview.warnings.length} warnings</summary><ul>{preview.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></details>
+      {!!d.stalls.length && (() => { const diff = compare(preview, d.stalls, (id) => d.links.filter((l) => l.stall_id === id).map((l) => d.shgs.find((h) => h.id === l.shg_id)?.name ?? "")); return diff.length ? <><p className="warn">{diff.length} stall(s) differ from the dashboard. Tap the stall on the map below to correct it.</p><Table rows={diff} /></> : <p className="note"><b>All {preview.stalls.length} stalls match the dashboard.</b></p>; })()}
       <button className="primary" onClick={() => act(() => rpc("admin_import_roster", { p_stalls: preview.stalls, p_shgs: preview.shgs }), "Imported").then(() => setPreview(null))}>Import into the Award Desk</button></div>}
     <p>{d.stalls.length} stalls · {d.stalls.filter((s) => s.eligible).length} eligible · {count(d.stalls)} · {shared.length} shared stalls</p>
     <h3>District theme stalls ({d.stalls.filter((s) => s.is_theme).length}/8)</h3>
@@ -221,22 +222,57 @@ async function upload(id: string, file: File) {
   return path;
 }
 function Noms({ d, act }: P) {
-  const [staged, setStaged] = useState<ReturnType<typeof parseNominations> | null>(null), [edit, setEdit] = useState<Partial<Nom> | null>(null);
+  const [staged, setStaged] = useState<ReturnType<typeof parseNominations> | null>(null), [edit, setEdit] = useState<{ district: string; official: string; slots: Partial<Nom>[] } | null>(null);
   const [urls, setUrls] = useState<Record<string, string>>({});
   useEffect(() => { d.noms.forEach((n) => n.photo_path && !urls[n.photo_path] && photoUrl(n.photo_path).then((u) => setUrls((o) => ({ ...o, [n.photo_path!]: u })))); }, [d.noms, urls]);
+  const [shots, setShots] = useState<{ file: File; id: string }[]>([]);
   const save = (n: Row) => rpc("admin_nomination", { p: { ...n, stall_id: d.stalls.some((s) => s.id === n.stall_id) ? n.stall_id : "" } });
+  const plain = (t: string) => t.toLowerCase().replace(/\b(trlm|shg|mahila|dal|self help group)\b/g, "").replace(/[^a-z0-9]/g, "");
+  const check = (n: { shg_name: string; stall_id: string | null; district: string }) => {
+    const s = d.stalls.find((x) => x.id === n.stall_id);
+    if (!s) return { ok: false, t: n.stall_id ? `Stall ${n.stall_id} is not on the map` : "Stall number missing or not on the map" };
+    const l = d.links.filter((x) => x.stall_id === s.id).map((x) => d.shgs.find((h) => h.id === x.shg_id)!), names = l.map((h) => h.name).join(", ") || "no SHG";
+    if (!l.some((h) => { const a = plain(h.name), b = plain(n.shg_name); return !!b && (a === b || (b.length > 3 && a.includes(b)) || (a.length > 3 && b.includes(a))); })) return { ok: false, t: `Stall ${s.id} is registered to ${names}` };
+    return s.affiliation === n.district || s.affiliation === "VERIFY" ? { ok: true, t: `SHG and stall ${s.id} match the map` } : { ok: false, t: `Stall ${s.id} belongs to ${NAMES[s.affiliation]}` };
+  };
+  const Q = [["product", "Product name"], ["shg_name", "Producing SHG (full name)"], ["block", "Block"], ["stall_id", "Stall number"], ["unique_text", "What makes it unique?"]] as const;
+  const of = (c: string, slot: number) => d.noms.find((x) => x.district === c && x.slot === slot);
+  const attach = (n: Nom, f: File) => { if (f.size > 10e6) throw new Error(`${f.name} is over 10 MB`); return upload(n.id, f).then((photo_path) => save({ ...n, photo_path })); };
   return <>
-    <p>{d.noms.length} of 24 nominations · {d.noms.filter((n) => n.photo_path).length} with photo. {DISTRICTS.map((c) => `${c} ${d.noms.filter((n) => n.district === c).length}/3`).join(" · ")}</p>
-    <label>Import the form responses (CSV from Google Sheets: File → Download → CSV)<input type="file" accept=".csv" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setStaged(parseNominations(await f.text())); e.target.value = ""; }} /></label>
-    {staged && <div className="sheet"><h3>Preview: {staged.noms.length} nominations</h3><ul>{[...staged.problems, ...staged.noms.filter((n) => n.stall_id && !d.stalls.some((s) => s.id === n.stall_id)).map((n) => `${n.district}-${n.slot}: stall "${n.stall_id}" is not on the roster`)].map((x) => <li key={x}>{x}</li>)}</ul>
-      <Table rows={staged.noms} /><button className="primary" onClick={() => act(async () => { for (const n of staged.noms) await save(n); setStaged(null); }, "Imported. Now attach each photo.")}>Import</button></div>}
-    <div className="grid">{DISTRICTS.flatMap((c) => [1, 2, 3].map((slot) => { const n = d.noms.find((x) => x.id === `${c}-${slot}`); return <div key={c + slot} className="nom"><b style={{ color: COLORS[c] }}>{c}-{slot}</b> {n?.product ?? "— not nominated —"}
-      {n && <><small>{n.shg_name} · {n.stall_id ?? "stall?"}</small>{n.photo_path ? <img src={urls[n.photo_path]} alt={n.product} /> : <small className="warn">Photo missing</small>}
-        <label>Attach photo<input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) act(async () => { if (f.size > 10e6) throw new Error("Photo is over 10 MB"); await save({ ...n, slot: n.slot, photo_path: await upload(n.id, f) }); }, "Photo saved"); }} /></label></>}
-      <button onClick={() => setEdit(n ?? { district: c, slot })}>Edit</button></div>; }))}</div>
-    {edit && <div className="sheet"><h3>{edit.district}-{edit.slot}</h3>{(["product", "shg_name", "block", "stall_id", "unique_text", "official"] as const).map((k) => <label key={k}>{k.replace("_", " ")}<input value={edit[k] ?? ""} onChange={(e) => setEdit({ ...edit, [k]: k === "stall_id" ? e.target.value.toUpperCase() : e.target.value })} /></label>)}
-      <button disabled={!edit.product} onClick={() => act(() => save(edit as Row)).then(() => setEdit(null))}>Save</button><button onClick={() => setEdit(null)}>Close</button></div>}
+    <p>{d.noms.length} of 24 nominations · {d.noms.filter((n) => n.photo_path).length} with photo · {DISTRICTS.filter((c) => [1, 2, 3].every((k) => of(c, k))).length} of 8 districts complete</p>
+    <details open={!d.noms.length}><summary>1. Bring in the district form responses</summary>
+      <p className="note">Open the response sheet, press Ctrl+A then Ctrl+C, click in the box below and press Ctrl+V.</p>
+      <textarea rows={3} placeholder="Paste the response sheet here" value="" onChange={(e) => setStaged(parseNominations(e.target.value))} />
+      <label>Or choose the downloaded CSV file<input type="file" accept=".csv" onChange={async (e) => { const f = e.target.files?.[0]; if (f) setStaged(parseNominations(await f.text())); e.target.value = ""; }} /></label></details>
+    {staged && <div className="sheet"><h3>Preview: {staged.noms.length} nominations</h3><ul>{staged.problems.map((x) => <li key={x}>{x}</li>)}</ul>
+      <Table rows={staged.noms.map((n) => ({ District: NAMES[n.district], "No.": n.slot, Product: n.product, SHG: n.shg_name, Block: n.block, Stall: n.stall_id, Unique: n.unique_text, "Nominating official": n.official, Check: check(n as unknown as Nom).t }))} />
+      <button className="primary" disabled={!staged.noms.length} onClick={() => act(async () => { for (const n of staged.noms) await save(n); setStaged(null); }, "Nominations saved. Now add the photos.")}>Save these nominations</button><button onClick={() => setStaged(null)}>Cancel</button></div>}
+    <details open={d.noms.some((n) => !n.photo_path)}><summary>2. Add the product photos ({d.noms.filter((n) => !n.photo_path).length} missing)</summary>
+      <p className="note">Download the photos from the form's Google Drive folder and choose them all together. Check each match before saving.</p>
+      <input type="file" accept="image/*" multiple disabled={!d.noms.length} onChange={(e) => { setShots([...(e.target.files ?? [])].map((file) => ({ file, id: guessPhoto(file.name, d.noms) }))); e.target.value = ""; }} />
+      {!!shots.length && <div className="sheet">{shots.map((s, i) => <div className="shot" key={s.file.name + i}><Thumb file={s.file} /><span>{s.file.name}</span><select aria-label={`Product for ${s.file.name}`} value={s.id} onChange={(e) => setShots(shots.map((x, j) => (j === i ? { ...x, id: e.target.value } : x)))}><option value="">Choose the product…</option>{d.noms.map((n) => <option key={n.id} value={n.id}>{NAMES[n.district]} {n.slot} · {n.product} · {n.shg_name}</option>)}</select></div>)}
+        {new Set(shots.filter((s) => s.id).map((s) => s.id)).size < shots.filter((s) => s.id).length && <p className="warn">Two photos point to the same product.</p>}
+        <button className="primary" disabled={shots.some((s) => !s.id) || new Set(shots.map((s) => s.id)).size < shots.length} onClick={() => act(async () => { for (const s of shots) await attach(d.noms.find((n) => n.id === s.id)!, s.file); setShots([]); }, "Photos saved")}>Save {shots.length} photo(s)</button><button onClick={() => setShots([])}>Cancel</button></div>}</details>
+    <h3>Nominations by district</h3>
+    {DISTRICTS.map((c) => { const have = [1, 2, 3].map((k) => of(c, k)), official = have.find((n) => n?.official)?.official; return <section className="distnom" key={c} style={{ borderColor: COLORS[c] }}>
+      <div className="sec"><div><h3>{NAMES[c]}</h3><small>{official ? `Nominated by ${official}` : "No response yet"}</small></div><button onClick={() => setEdit({ official: official ?? "", district: c, slots: [1, 2, 3].map((k) => ({ ...(of(c, k) ?? { district: c, slot: k }) })) })}>{have.some(Boolean) ? "Edit" : "Fill in"}</button></div>
+      {edit?.district === c ? <form className="sheet" onSubmit={(e) => { e.preventDefault(); act(async () => { for (const n of edit.slots) if (n.product?.trim()) await save({ ...n, official: edit.official } as Row); }, `${NAMES[c]} saved`).then(() => setEdit(null)); }}>
+        <label>Nominating official: name and designation<input required value={edit.official} onChange={(e) => setEdit({ ...edit, official: e.target.value })} /></label>
+        {edit.slots.map((n, i) => <fieldset key={i}><legend>Product {i + 1}</legend>{Q.map(([k, t]) => <label key={k}>{t}<input required={!!n.product && k !== "unique_text"} value={n[k] ?? ""} onChange={(e) => setEdit({ ...edit, slots: edit.slots.map((x, j) => (j === i ? { ...x, [k]: k === "stall_id" ? e.target.value.toUpperCase() : e.target.value } : x)) })} /></label>)}
+          {n.product && n.stall_id && <small>{check(n as Nom).ok ? "✓" : "⚠"} {check(n as Nom).t}</small>}</fieldset>)}
+        <button className="primary">Save {NAMES[c]}</button><button type="button" onClick={() => setEdit(null)}>Close</button></form>
+      : <div className="grid">{have.map((n, i) => n ? <div key={i} className="nom">{n.photo_path ? <img src={urls[n.photo_path]} alt={n.product} /> : <p className="warn">Photo missing{/^https:\/\/drive\.google\.com\//.test(n.photo_link) && <> · <a href={n.photo_link} target="_blank" rel="noreferrer">open form photo</a></>}</p>}
+          <b>{i + 1}. {n.product}</b><small>{n.shg_name}</small><small>{n.block} block · stall {n.stall_id ?? "?"}</small>{n.unique_text && <small>“{n.unique_text}”</small>}
+          <small className={check(n).ok ? "okay" : "warn"}>{check(n).ok ? "✓" : "⚠"} {check(n).t}</small>
+          <label className="attach">{n.photo_path ? "Change photo" : "Add photo"}<input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) act(() => attach(n, f), "Photo saved"); }} /></label></div>
+        : <div key={i} className="nom"><b>{i + 1}.</b><small>Not received</small></div>)}</div>}
+    </section>; })}
   </>;
+}
+function Thumb({ file }: { file: File }) {
+  const [u, setU] = useState("");
+  useEffect(() => { const x = URL.createObjectURL(file); setU(x); return () => URL.revokeObjectURL(x); }, [file]);
+  return u ? <img src={u} alt="" /> : null;
 }
 
 function Launches({ d, act }: P) {

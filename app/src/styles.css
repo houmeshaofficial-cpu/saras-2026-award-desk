@@ -73,3 +73,6 @@ main.shell{max-width:none;padding:0;height:100dvh;display:flex;flex-direction:co
 @keyframes rise{from{transform:translateY(40px);opacity:0}}@keyframes fade{from{opacity:0}}@keyframes pop{40%{transform:scale(1.250)}}@keyframes beat{50%{opacity:.3}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .top .emblem{flex:none}.admin .top{margin:-12px -12px 10px;padding:12px 16px}
+.distnom{background:#fff;border-left:8px solid;border-radius:20px;padding:12px;margin:12px 0;box-shadow:0 4px 14px #0b2a8614}.distnom fieldset{border:1px solid var(--line);border-radius:14px;margin:10px 0}.distnom legend{font:800 17px var(--head);color:var(--brand)}.distnom .nom img{height:170px}.distnom .grid{margin-top:8px}.okay{color:#04764F!important;font-weight:600}
+.attach{border:1.5px solid #B9C4E8;border-radius:10px;text-align:center;padding:8px;cursor:pointer}.attach input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0}.attach:focus-within{outline:3px solid #1F6FD1}.shot{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}.shot img{width:72px;height:72px;object-fit:cover;border-radius:10px}.shot span{flex:1;min-width:120px;word-break:break-word}.shot select{max-width:100%}
+@media(min-width:800px){.distnom .grid{grid-template-columns:repeat(3,1fr)}}

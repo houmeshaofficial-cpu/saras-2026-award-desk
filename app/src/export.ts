@@ -44,10 +44,11 @@ export async function backup() {
 }
 export function csvRows(text: string): string[][] {
   const out: string[][] = [[""]]; let q = false;
+  const sep = text.split("\n")[0].includes("\t") ? "\t" : ","; // cells pasted straight from the sheet are tab-separated
   for (let i = 0; i < text.length; i++) {
     const c = text[i], row = out[out.length - 1];
     if (q) { if (c === '"' && text[i + 1] === '"') { row[row.length - 1] += '"'; i++; } else if (c === '"') q = false; else row[row.length - 1] += c; }
-    else if (c === '"') q = true; else if (c === ",") row.push(""); else if (c === "\n") out.push([""]); else if (c !== "\r") row[row.length - 1] += c;
+    else if (c === '"') q = true; else if (c === sep) row.push(""); else if (c === "\n") out.push([""]); else if (c !== "\r") row[row.length - 1] += c;
   }
   return out.filter((r) => r.some((x) => x.trim()));
 }
@@ -55,6 +56,7 @@ export function csvRows(text: string): string[][] {
 export function parseNominations(text: string) {
   const [head, ...rows] = csvRows(text.replace(/^\uFEFF/, ""));
   const code: Record<string, string> = { west: "WT", gomati: "GM", south: "ST", north: "NT", dhalai: "DH", khowai: "KH", unakoti: "UN", sepahijala: "SP", sipahijala: "SP" };
+  if (!head?.some((h) => /^district/i.test(h))) return { noms: [], problems: ["The heading row is missing. Copy the whole sheet, including the first row."] };
   const col = (re: RegExp) => head.findIndex((h) => re.test(h));
   const noms: Record<string, string>[] = [], problems: string[] = [], seen = new Set<string>();
   for (const r of rows) {
@@ -64,7 +66,7 @@ export function parseNominations(text: string) {
     seen.add(d);
     for (let slot = 1; slot <= 3; slot++) {
       const g = (re: string) => (r[col(new RegExp(`^product ${slot}\\s*.\\s*${re}`, "i"))] ?? "").trim();
-      const n = { district: d, slot: String(slot), product: g("product name"), shg_name: g("producing shg"), block: g("block"), stall_id: g("stall").toUpperCase().replace(/\s/g, "").replace(/^([A-Z])-?(\d)$/, "$1-0$2").replace(/^([A-Z])(\d\d)$/, "$1-$2"), unique_text: g("what makes"), official: (r[col(/official/i)] ?? "").trim(), photo_link: g("photo") };
+      const n = { district: d, slot: String(slot), product: g("product name"), shg_name: g("producing shg"), block: g("block"), stall_id: g("stall").toUpperCase().replace(/\s|STALL|NO\.?|:/g, "").replace(/^([A-Z])-?(\d)$/, "$1-0$2").replace(/^([A-Z])(\d\d)$/, "$1-$2"), unique_text: g("what makes"), official: (r[col(/official/i)] ?? "").trim(), photo_link: g("photo") };
       const miss = (["product", "shg_name", "stall_id", "photo_link"] as const).filter((k) => !n[k]);
       if (miss.length) problems.push(`${d}-${slot}: missing ${miss.join(", ")}`);
       if (n.product) { const i = noms.findIndex((x) => x.district === d && x.slot === n.slot); if (i >= 0) noms[i] = n; else noms.push(n); }
@@ -72,4 +74,17 @@ export function parseNominations(text: string) {
   }
   for (const d of Object.values(code)) if (!seen.has(d)) { if (!problems.includes(`${d}: no submission`)) problems.push(`${d}: no submission`); }
   return { noms, problems };
+}
+
+const FULL: Record<string, string> = { WT: "west", GM: "gomati", ST: "south", NT: "north", DH: "dhalai", KH: "khowai", UN: "unakoti", SP: "sepahijala" };
+/** Guesses which nomination a photo belongs to from its file name: district, product number, SHG or product name. */
+export function guessPhoto(file: string, noms: { id: string; district: string; slot: number; shg_name: string; product: string }[]) {
+  const f = " " + file.toLowerCase().replace(/\.[a-z]+$/, "").replace(/([a-z])(\d)/g, "$1 $2").replace(/[^a-z0-9]+/g, " ").replace("sipahijala", "sepahijala") + " ";
+  const words = (t: string) => t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3 && !["mahila", "group"].includes(w));
+  const rank = noms.map((n) => { let p = 0;
+    if (f.includes(FULL[n.district]) || f.includes(` ${n.district.toLowerCase()} `)) p += 4;
+    if (new RegExp(`(product|prod|photo|no|p) ?0?${n.slot} `).test(f) || new RegExp(`(${FULL[n.district]}|tripura| ${n.district.toLowerCase()}) 0?${n.slot} `).test(f)) p += 3;
+    for (const w of [...words(n.shg_name), ...words(n.product)]) if (f.includes(` ${w} `)) p += 2;
+    return { id: n.id, p }; }).sort((a, b) => b.p - a.p);
+  return rank[0] && rank[0].p >= 4 && rank[0].p > (rank[1]?.p ?? 0) ? rank[0].id : "";
 }

@@ -7,7 +7,7 @@ export type Stall = { id: string; row_code: string; num: number; size: string; a
   is_theme: boolean; theme_district: string | null; theme_block: string | null; theme_source: string | null; theme_verified_at: string | null };
 export type Shg = { id: number; name: string; affiliation: string; block: string; state: string };
 export type Link = { stall_id: string; shg_id: number; products: string };
-export type Nom = { id: string; district: string; slot: number; product: string; shg_name: string; block: string; stall_id: string | null; unique_text: string; official: string; photo_path: string | null };
+export type Nom = { id: string; district: string; slot: number; product: string; shg_name: string; block: string; stall_id: string | null; unique_text: string; official: string; photo_path: string | null; photo_link: string };
 export type Settings = { roster_version: number; roster_locked: boolean; assignments_locked: boolean; scoring_open: boolean; test_mode: boolean; theme_exception: string; tulm_extra_approved: boolean; calibration: Cal[] };
 export type Cal = { lat: number; lng: number; x: number; y: number; label: string };
 

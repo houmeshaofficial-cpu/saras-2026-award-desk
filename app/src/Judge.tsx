@@ -66,7 +66,7 @@ export default function Judge({ me, signOut }: { me: Profile; signOut: () => voi
   const { by, route, status } = info_;
   const entriesOf = (s: Stall): Entry[] => s.is_theme
     ? [{ key: "THEME", name: `${NAMES[s.theme_district!]} theme exhibit`, sub: "district-level exhibit" }]
-    : data.links.filter((l) => l.stall_id === s.id).map((l) => { const h = data.shgs.find((x) => x.id === l.shg_id)!; return { key: String(h.id), name: h.name, sub: [h.block || h.state, l.products].filter(Boolean).join(" · ") }; });
+    : data.links.filter((l) => l.stall_id === s.id).map((l) => { const h = data.shgs.find((x) => x.id === l.shg_id)!; return { key: String(h.id), name: h.name, sub: [h.block ? `${h.block} block` : h.state, l.products].filter(Boolean).join(" · ") }; });
   const pick = (s: Stall) => {
     setMsg("");
     setInfo(s);
@@ -144,7 +144,7 @@ export default function Judge({ me, signOut }: { me: Profile; signOut: () => voi
         {!q && <div className="seg">{([["todo", "To score"], ["plan", "My route"], ["done", "Scored"], ["revisit", "Revisit"]] as const).map(([k, t]) => <button key={k} aria-pressed={show === k} onClick={() => setShow(k)}>{t}</button>)}</div>}
         {!q && show === "todo" && live.at && <p className="hint">Nearest to you first. Go in any order you like.</p>}
         <ul className="rows">{shown.map((s) => { const t = status(s.id), i = plan.indexOf(s.id), why = data.skips.find((x) => x.stall_id === s.id)?.reason, v = visitOf(s.id); return (
-          <li key={s.id} className={t} style={{ "--c": COLORS[s.affiliation] } as CSSProperties}><button onClick={() => pick(s)}><b className="no">{s.id}</b><span>{entriesOf(s).map((e) => e.name).join(", ") || s.reason || "No SHG listed"}<small>{NAMES[s.affiliation]}{s.is_theme ? " · ★ Theme" : ""}{why && t === "revisit" ? ` · ${why}` : ""}</small></span>
+          <li key={s.id} className={t} style={{ "--c": COLORS[s.affiliation] } as CSSProperties}><button onClick={() => pick(s)}><b className="no">{s.id}</b><span>{entriesOf(s).map((e) => e.name).join(", ") || s.reason || "No SHG listed"}<small>{NAMES[s.affiliation]}{[...new Set(data.links.filter((l) => l.stall_id === s.id).map((l) => data.shgs.find((h) => h.id === l.shg_id)?.block))].filter(Boolean).map((b) => ` · ${b} block`)}{s.is_theme ? " · ★ Theme" : ""}{why && t === "revisit" ? ` · ${why}` : ""}</small></span>
             <em>{!s.eligible ? "Not assessed" : t === "done" && v ? `${total(v.p)}/50` : t === "queued" ? "Queued" : t === "revisit" ? "Revisit" : i >= 0 ? `Stop ${i + 1}` : ""}</em></button></li>); })}</ul>
         {!shown.length && <p className="hint">{q ? "No stall matches." : show === "plan" ? "Your route is empty. Tap any stall on the map and choose “Add to my route”, or just walk and score in any order." : show === "todo" ? (route.length ? "Every stall is scored. Well done!" : "No stalls are assigned to you yet.") : "Nothing here yet."}</p>}
         {show === "plan" && !!plan.length && !q && <button onClick={() => setPlan([])}>Clear my route</button>}
