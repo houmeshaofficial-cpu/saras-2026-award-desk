@@ -143,7 +143,7 @@ async function fn(body: Row) {
   return data as { login_id: string; password?: string };
 }
 function Judges({ d, act }: P) {
-  const [names, setNames] = useState(""), [creds, setCreds] = useState<{ name: string; login_id: string; password: string }[]>([]), [mode, setMode] = useState("panels");
+  const [names, setNames] = useState(""), [creds, setCreds] = useState<{ name: string; login_id: string; password: string }[]>([]), [mode, setMode] = useState("all");
   const judges = d.profiles.filter((x) => x.role === "judge");
   const active = judges.filter((j) => j.active);
   const eligible = serpentine(d.stalls.filter((s) => s.eligible));
