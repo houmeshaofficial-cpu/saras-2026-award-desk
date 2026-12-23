@@ -238,6 +238,20 @@ function Noms({ d, act }: P) {
   const Q = [["product", "Product name"], ["shg_name", "Producing SHG (full name)"], ["block", "Block"], ["stall_id", "Stall number"], ["unique_text", "What makes it unique?"]] as const;
   const of = (c: string, slot: number) => d.noms.find((x) => x.district === c && x.slot === slot);
   const attach = (n: Nom, f: File) => { if (f.size > 10e6) throw new Error(`${f.name} is over 10 MB`); return upload(n.id, f).then((photo_path) => save({ ...n, photo_path })); };
+  const waiting = d.noms.filter((n) => !n.photo_path && n.photo_link), [pull, setPull] = useState("");
+  const pullAll = () => act(async () => {
+    const bad: string[] = [];
+    for (const [i, n] of waiting.entries()) {
+      setPull(`Bringing photo ${i + 1} of ${waiting.length}…`);
+      try {
+        const { data, error } = await sb.functions.invoke("form-photo", { body: { id: n.id } });
+        if (error) throw new Error("the server did not answer");
+        if (!(data instanceof Blob)) throw new Error(data?.reason ?? data?.error ?? "no photo");
+        await attach(n, new File([data], `${n.id}-form.jpg`, { type: "image/jpeg" }));
+      } catch (e) { bad.push(`${NAMES[n.district]} ${n.slot}: ${(e as Error).message}`); }
+    }
+    setPull(bad.length ? `${waiting.length - bad.length} photo(s) saved. Not saved: ${bad.join("; ")}` : `${waiting.length} photo(s) saved.`);
+  });
   return <>
     <p>{d.noms.length} of 24 nominations · {d.noms.filter((n) => n.photo_path).length} with photo · {DISTRICTS.filter((c) => [1, 2, 3].every((k) => of(c, k))).length} of 8 districts complete</p>
     <details open={!d.noms.length}><summary>1. Bring in the district form responses</summary>
@@ -248,7 +262,8 @@ function Noms({ d, act }: P) {
       <Table rows={staged.noms.map((n) => ({ District: NAMES[n.district], "No.": n.slot, Product: n.product, SHG: n.shg_name, Block: n.block, Stall: n.stall_id, Unique: n.unique_text, "Nominating official": n.official, Check: check(n as unknown as Nom).t }))} />
       <button className="primary" disabled={!staged.noms.length} onClick={() => act(async () => { for (const n of staged.noms) await save(n); setStaged(null); }, "Nominations saved. Now add the photos.")}>Save these nominations</button><button onClick={() => setStaged(null)}>Cancel</button></div>}
     <details open={d.noms.some((n) => !n.photo_path)}><summary>2. Add the product photos ({d.noms.filter((n) => !n.photo_path).length} missing)</summary>
-      <p className="note">Download the photos from the form's Google Drive folder and choose them all together. Check each match before saving.</p>
+      <button className="primary" disabled={!waiting.length} onClick={pullAll}>Bring {waiting.length} photo(s) from the form</button>{pull && <p className="note" role="status">{pull}</p>}
+      <p className="note">Or choose photos saved on this computer, all together. Check each match before saving.</p>
       <input type="file" accept="image/*" multiple disabled={!d.noms.length} onChange={(e) => { setShots([...(e.target.files ?? [])].map((file) => ({ file, id: guessPhoto(file.name, d.noms) }))); e.target.value = ""; }} />
       {!!shots.length && <div className="sheet">{shots.map((s, i) => <div className="shot" key={s.file.name + i}><Thumb file={s.file} /><span>{s.file.name}</span><select aria-label={`Product for ${s.file.name}`} value={s.id} onChange={(e) => setShots(shots.map((x, j) => (j === i ? { ...x, id: e.target.value } : x)))}><option value="">Choose the product…</option>{d.noms.map((n) => <option key={n.id} value={n.id}>{NAMES[n.district]} {n.slot} · {n.product} · {n.shg_name}</option>)}</select></div>)}
         {new Set(shots.filter((s) => s.id).map((s) => s.id)).size < shots.filter((s) => s.id).length && <p className="warn">Two photos point to the same product.</p>}
