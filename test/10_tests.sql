@@ -97,3 +97,18 @@ create temp table bk as select admin_backup() j;
 delete from visits;
 select t_eq((admin_restore((select j from bk))->>'visits'),'24','restore from backup');
 select t_eq((admin_purge_test()->>'visits'),'24','test-mode rows can be purged');
+-- product nomination scoring, reopen and tie decision
+select t_as('a');
+select admin_nomination('{"district":"WT","slot":1,"product":"P1","photo_path":"x.jpg","stall_id":"D-01"}');
+select admin_nomination('{"district":"WT","slot":2,"product":"P2","photo_path":"y.jpg"}');
+set role authenticated; select t_as('1');
+select t_eq(submit_product(gen_random_uuid(),'WT-1','[8,8,8,8,8]')->>'status','saved','product score saved');
+select t_eq(submit_product(gen_random_uuid(),'WT-2','[8,8,8,8,8]')->>'status','saved','second product saved');
+select t_fail($$select submit_product(gen_random_uuid(),'WT-1','[1,1,1,1,1]')$$,'second score for same product');
+reset role; select t_as('a'); select admin_reopen('00000000-0000-0000-0000-000000000001','WT-1','correction');
+set role authenticated; select t_as('1');
+select t_eq(submit_product(gen_random_uuid(),'WT-1','[8,8,8,8,8]',1)->>'version','2','reopened product resubmitted');
+reset role; select t_as('a');
+select t_eq(count(*)::text,'2','equal products show as a tie') from jsonb_array_elements(compute_results()->'product') e where (e->>'tie')::boolean;
+select admin_tie('product','["WT-2","WT-1"]','committee note');
+select t_eq(e->>'key','WT-2','tie decision orders the winner') from jsonb_array_elements(compute_results()->'product') e where e->>'rank'='1';

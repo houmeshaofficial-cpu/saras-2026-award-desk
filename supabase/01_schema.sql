@@ -168,24 +168,24 @@ end $$;
 
 create function public.submit_product(p_idem uuid, p_nom text, p_marks jsonb, p_base_version int default 0)
 returns jsonb language plpgsql security definer set search_path=public as
-$$ declare st settings; r product_evals; m int[]; ver int:=1; begin
+$$ declare st settings; r product_evals; nm int[]; ver int:=1; begin
   if not exists(select 1 from profiles where user_id=auth.uid() and active and role='judge') then raise exception 'Judges only' using errcode='42501'; end if;
   select * into r from product_evals where idem=p_idem and judge=auth.uid();
   if found then return jsonb_build_object('status','already','version',r.version); end if;
   select * into st from settings;
   if not st.scoring_open then raise exception 'Scoring is closed'; end if;
   if not exists(select 1 from nominations where id=p_nom and photo_path is not null) then raise exception 'Nomination unknown or photo missing'; end if;
-  m := _marks(p_marks,5);
+  nm := _marks(p_marks,5);
   select * into r from product_evals where judge=auth.uid() and nomination_id=p_nom for update;
   if found then
     if not r.reopened then raise exception 'Already submitted. Ask admin to reopen.' using errcode='23505'; end if;
     if p_base_version<>r.version then raise exception 'Version conflict: reload this product'; end if;
     insert into history(judge,target,version,reason,payload) values (r.judge,r.nomination_id,r.version,'resubmitted',to_jsonb(r));
     ver := r.version+1;
-    update product_evals set m=submit_product.m, version=ver, reopened=false, idem=p_idem, is_test=st.test_mode, submitted_at=now()
+    update product_evals set m=nm, version=ver, reopened=false, idem=p_idem, is_test=st.test_mode, submitted_at=now()
       where judge=r.judge and nomination_id=p_nom;
   else
-    insert into product_evals(judge,nomination_id,idem,m,is_test) values (auth.uid(),p_nom,p_idem,m,st.test_mode);
+    insert into product_evals(judge,nomination_id,idem,m,is_test) values (auth.uid(),p_nom,p_idem,nm,st.test_mode);
   end if;
   perform _log('submit_product', jsonb_build_object('nomination',p_nom,'version',ver));
   return jsonb_build_object('status','saved','version',ver);
