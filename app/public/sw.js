@@ -1,5 +1,5 @@
 // Keeps the app shell available without internet. Data and marks are never cached here.
-const C = "desk-v1";
+const C = "desk-v2";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n !== C).map((n) => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {

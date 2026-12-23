@@ -1,6 +1,8 @@
 import { isValidElement, useCallback, useEffect, useState, type ReactNode } from "react";
 import { sb, all, rpc, photoUrl, f2, ist, store, NAMES, DISTRICTS, COLORS, type Profile, type Stall, type Shg, type Link, type Nom, type Settings } from "./lib";
 import GroundMap from "./Map";
+import { useLive } from "./live";
+import { Emblem } from "./ui";
 import { layout, serpentine } from "./layout";
 import { buildRoster } from "./roster";
 import { AWARDS, workbook, backup, download, parseNominations, recipients } from "./export";
@@ -31,7 +33,7 @@ export default function Admin({ me, signOut }: { me: Profile; signOut: () => voi
   const p = { d, act };
   return (
     <main className="admin">
-      <header className="top"><div><b>Award Desk · Admin</b><small>{me.display_name} · roster v{d.settings.roster_version} {d.settings.roster_locked ? "🔒 locked" : "unlocked"} · {d.settings.test_mode ? "TEST MODE" : "LIVE"}</small></div>
+      <header className="top"><Emblem /><div><b>Award Desk · Admin</b><small>{me.display_name} · roster v{d.settings.roster_version} {d.settings.roster_locked ? "🔒 locked" : "unlocked"} · {d.settings.test_mode ? "TEST MODE" : "LIVE"}</small></div>
         <button onClick={refresh}>↻ Refresh</button><button onClick={signOut}>Sign out</button></header>
       <nav>{TABS.map((t) => <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>{t}</button>)}</nav>
       {msg && <p className="note" role="status">{msg}</p>}
@@ -87,6 +89,7 @@ function Overview({ d }: P) {
 function Roster({ d, act }: P) {
   const [preview, setPreview] = useState<ReturnType<typeof buildRoster> | null>(null), [sel, setSel] = useState<Stall | null>(null), [note, setNote] = useState("");
   const locked = d.settings.roster_locked;
+  const [gps, setGps] = useState(false), live = useLive(d.stalls, d.settings.calibration, "admin", gps);
   const count = (rows: { affiliation: string }[]) => Object.entries(rows.reduce<Record<string, number>>((a, s) => ({ ...a, [s.affiliation]: (a[s.affiliation] ?? 0) + 1 }), {})).map(([k, v]) => `${k} ${v}`).join(" · ");
   const fetchDash = () => act(async () => { const j = await (await fetch(`${DASH}?t=${Date.now()}`)).json(); setPreview(buildRoster(j)); }, "Preview ready. Check it, then import.");
   const shared = d.stalls.filter((s) => d.links.filter((l) => l.stall_id === s.id).length > 1);
@@ -106,7 +109,8 @@ function Roster({ d, act }: P) {
     </tbody></table></div>
     {sel && <StallEdit key={sel.id} s={d.stalls.find((x) => x.id === sel.id)!} d={d} act={act} close={() => setSel(null)} />}
     <p className="note">Tap a stall to see or correct it.</p>
-    <GroundMap stalls={d.stalls} onPick={setSel} cal={d.settings.calibration} />
+    <button aria-pressed={gps} onClick={() => setGps(!gps)}>◎ Check live location</button>
+    <GroundMap stalls={d.stalls} onPick={setSel} live={gps ? live : undefined} />
     <details><summary>Location calibration ({d.settings.calibration.length} points, 3 or more needed)</summary>
       <p className="note">Stand at a known spot (entry, a row end), then tap the button and type the stall you are beside.</p>
       <input placeholder="Stall you are beside, e.g. A-12" value={note} onChange={(e) => setNote(e.target.value.toUpperCase())} />

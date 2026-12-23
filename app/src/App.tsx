@@ -3,6 +3,7 @@ import { sb, configured, store, type Profile } from "./lib";
 import Judge from "./Judge";
 import Admin from "./Admin";
 import Setup from "./Setup";
+import { Emblem } from "./ui";
 
 export default function App() {
   const [me, setMe] = useState<Profile | null | undefined>(undefined);
@@ -31,8 +32,8 @@ export default function App() {
   if (location.hash.startsWith("#/setup")) return <Setup />;
   if (me === undefined) return <main><p>Loading…</p></main>;
   if (!me) return (
-    <main className="login">
-      <h1>SARAS Award Desk</h1><p>21st Regional SARAS Fair 2026 · TRLM{admin ? " · Admin" : ""}</p>
+    <main className="login"><div className="bunting" /><div className="logincard">
+      <Emblem big /><h1>SARAS Award Desk</h1><p>21st Regional SARAS Fair 2026<br />Tripura Rural Livelihood Mission{admin ? " · Admin" : ""}</p>
       <form onSubmit={async (e) => {
         e.preventDefault(); setBusy(true); setErr("");
         const id = login.trim().toLowerCase();
@@ -44,7 +45,7 @@ export default function App() {
         <label>Password<input type="password" autoComplete="current-password" required value={pw} onChange={(e) => setPw(e.target.value)} /></label>
         <button className="primary" disabled={busy}>Sign in</button>
         {err && <p className="warn" role="alert">{err}</p>}
-      </form>
+      </form></div>
     </main>
   );
   return me.role === "admin" ? <Admin me={me} signOut={signOut} /> : <Judge me={me} signOut={signOut} />;
