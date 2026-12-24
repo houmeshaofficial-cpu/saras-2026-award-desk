@@ -4,12 +4,12 @@ import GroundMap, { type Status } from "./Map";
 import { layout } from "./layout";
 import { useLive } from "./live";
 import { Ring, Pin, Bars, Icon, Emblem } from "./ui";
-import ScoreStall, { Criteria, PRODUCT, COMMON, PRES, blank, total, full, type Marks, type Entry } from "./Score";
+import ScoreStall, { Criteria, Remarks, PRODUCT, COMMON, PRES, blank, total, full, type Marks, type Entry } from "./Score";
 
 type Data = { stalls: Stall[]; shgs: Shg[]; links: Link[]; noms: Nom[]; settings: Settings;
-  route: { stall_id: string; seq: number }[]; visits: { id: string; stall_id: string; version: number; reopened: boolean; p: number[]; submitted_at: string }[];
+  route: { stall_id: string; seq: number }[]; visits: { id: string; stall_id: string; version: number; reopened: boolean; p: number[]; submitted_at: string; remarks?: string }[];
   common: { visit_id: string; shg_key: string; c: number[]; origin: string; origin_reason: string }[];
-  products: { nomination_id: string; m: number[]; version: number; reopened: boolean; submitted_at: string }[];
+  products: { nomination_id: string; m: number[]; version: number; reopened: boolean; submitted_at: string; remarks?: string }[];
   skips: { stall_id: string; reason: string }[] };
 
 async function load(): Promise<Data> {
@@ -90,7 +90,7 @@ export default function Judge({ me, signOut }: { me: Profile; signOut: () => voi
   const stall = open ? by.get(open) : undefined;
   if (stall && route.some((r) => r.id === stall.id) && ["pending", "revisit"].includes(status(stall.id))) {
     const v = data.visits.find((x) => x.stall_id === stall.id);
-    const initial = v && { pres: v.p as Marks, common: Object.fromEntries(data.common.filter((c) => c.visit_id === v.id).map((c) => [c.shg_key, { c: c.c as Marks, origin: c.origin, reason: c.origin_reason }])) };
+    const initial = v && { pres: v.p as Marks, remarks: v.remarks ?? "", common: Object.fromEntries(data.common.filter((c) => c.visit_id === v.id).map((c) => [c.shg_key, { c: c.c as Marks, origin: c.origin, reason: c.origin_reason }])) };
     return <>{where && whereSheet}<ScoreStall key={stall.id} stall={stall} title={name(stall)} entries={entriesOf(stall)} uid={uid} baseVersion={v?.version ?? 0} initial={initial}
       onBack={() => { setOpen(null); location.hash = ""; }}
       onWhere={() => setWhere(stall.id)} onSkip={async (reason) => { try { await rpc("skip_stall", { p_stall: stall.id, p_reason: reason }); setMsg(`${stall.id}: marked for revisit (${reason})`); } catch { setMsg("Could not save the revisit note: no internet."); } setOpen(null); refresh(); }}
@@ -113,7 +113,7 @@ export default function Judge({ me, signOut }: { me: Profile; signOut: () => voi
   const visitOf = (id: string) => data.visits.find((v) => v.stall_id === id);
   const marksOf = (v: Data["visits"][number]) => <div className="marksof">
     <div><Ring v={total(v.p)} of={50} /><Bars list={PRES} m={v.p} /></div>
-    {data.common.filter((c) => c.visit_id === v.id).map((c) => <div key={c.shg_key}><Ring v={total(c.c)} of={40} /><div><b>{data.shgs.find((h) => String(h.id) === c.shg_key)?.name ?? "Theme exhibit"}</b><Bars list={COMMON} m={c.c} /></div></div>)}</div>;
+    {data.common.filter((c) => c.visit_id === v.id).map((c) => <div key={c.shg_key}><Ring v={total(c.c)} of={40} /><div><b>{data.shgs.find((h) => String(h.id) === c.shg_key)?.name ?? "Theme exhibit"}</b><Bars list={COMMON} m={c.c} /></div></div>)}{v.remarks && <p className="said">{v.remarks}</p>}</div>;
   return (
     <main className="shell">
       <header className="mast">
@@ -163,7 +163,7 @@ export default function Judge({ me, signOut }: { me: Profile; signOut: () => voi
         <ul className="list">
           {queue.map((x) => <li key={x.id} className="scorecard"><h3>{x.target} <em>waiting to send</em></h3></li>)}
           {[...data.visits].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map((v) => <li key={v.id} className="scorecard" style={{ "--c": COLORS[by.get(v.stall_id)?.affiliation ?? "X"] } as CSSProperties}><h3>{by.get(v.stall_id) ? name(by.get(v.stall_id)!) : v.stall_id} <em>{v.reopened ? "REOPENED" : ist(v.submitted_at)}</em></h3>{marksOf(v)}</li>)}
-          {data.products.map((p) => <li key={p.nomination_id} className="scorecard"><h3>{p.nomination_id} <em>{p.reopened ? "REOPENED" : ist(p.submitted_at)}</em></h3><div className="marksof"><div><Ring v={total(p.m)} of={50} /><Bars list={PRODUCT} m={p.m} /></div></div></li>)}
+          {data.products.map((p) => <li key={p.nomination_id} className="scorecard"><h3>{p.nomination_id} <em>{p.reopened ? "REOPENED" : ist(p.submitted_at)}</em></h3><div className="marksof"><div><Ring v={total(p.m)} of={50} /><Bars list={PRODUCT} m={p.m} /></div>{p.remarks && <p className="said">{p.remarks}</p>}</div></li>)}
         </ul>
         {!data.visits.length && !queue.length && <p className="hint">Your marks will appear here after your first stall.</p>}
         <details><summary>Account</summary><Password /><button onClick={leave}>Sign out</button></details></div>}
@@ -182,6 +182,8 @@ function Password() {
 function Product({ nom, uid, prev, onBack, onSubmit }: { nom: Nom; uid: string; prev?: Data["products"][number]; onBack: () => void; onSubmit: (a: Record<string, unknown>) => void }) {
   const key = `desk:${uid}:draft:${nom.id}`;
   const [m, setM] = useState<Marks>(() => store.get(key, (prev?.m as Marks) ?? blank(5)));
+  const [note, setNote] = useState<string>(() => store.get(key + ":r", prev?.remarks ?? ""));
+  useEffect(() => { store.set(key + ":r", note); }, [note, key]);
   const [url, setUrl] = useState(""), [big, setBig] = useState(false);
   useEffect(() => { if (nom.photo_path) photoUrl(nom.photo_path).then(setUrl); }, [nom.photo_path]);
   useEffect(() => { if (m.some((x) => x !== null)) store.set(key, m); }, [m, key]);
@@ -191,8 +193,9 @@ function Product({ nom, uid, prev, onBack, onSubmit }: { nom: Nom; uid: string; 
         <p>{nom.shg_name} · {NAMES[nom.district]} · {nom.block} · stall {nom.stall_id ?? "not listed"}<br />{nom.unique_text}</p></header>
       {url ? <img className={big ? "photo big" : "photo"} src={url} alt={`Photo of ${nom.product}`} onClick={() => setBig(!big)} /> : <p className="note">Photo loads when online.</p>}
       <section><div className="sec"><div><h3>Product marks</h3><small>5 criteria, 10 marks each</small></div><Ring v={total(m)} of={50} /></div><Criteria id={nom.id} list={PRODUCT} value={m} set={setM} /></section>
+      <Remarks id="product" value={note} set={setNote} />
       <footer><span>Total {total(m)}/50</span>
-        <button className="primary" disabled={!full(m)} onClick={() => onSubmit({ p_idem: crypto.randomUUID(), p_nom: nom.id, p_marks: m, p_base_version: prev?.version ?? 0 })}>Submit</button></footer>
+        <button className="primary" disabled={!full(m)} onClick={() => onSubmit({ p_idem: crypto.randomUUID(), p_nom: nom.id, p_marks: m, p_base_version: prev?.version ?? 0, p_remarks: note.trim() })}>Submit</button></footer>
     </main>
   );
 }

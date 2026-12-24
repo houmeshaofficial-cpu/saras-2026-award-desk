@@ -23,7 +23,11 @@ export function Criteria({ list, value, set, id }: { list: string[][]; value: Ma
 }
 
 export type Entry = { key: string; name: string; sub: string };
-type Draft = { common: Record<string, { c: Marks; origin: string; reason: string }>; pres: Marks };
+export function Remarks({ id, value, set }: { id: string; value: string; set: (v: string) => void }) {
+  return <section className="remarks"><label htmlFor={`r-${id}`}>Remarks <small>optional</small></label>
+    <textarea id={`r-${id}`} rows={3} maxLength={1000} placeholder="Anything the committee should know" value={value} onChange={(e) => set(e.target.value)} /></section>;
+}
+type Draft = { common: Record<string, { c: Marks; origin: string; reason: string }>; pres: Marks; remarks?: string };
 
 export default function ScoreStall({ stall, title, entries, uid, baseVersion, initial, onSubmit, onBack, onSkip, onWhere }: {
   stall: Stall; title: string; entries: Entry[]; uid: string; baseVersion: number; initial?: Draft; onBack: () => void;
@@ -32,7 +36,7 @@ export default function ScoreStall({ stall, title, entries, uid, baseVersion, in
   const key = `desk:${uid}:draft:${stall.id}`;
   const [d, setD] = useState<Draft>(() => store.get<Draft>(key, initial ?? { common: {}, pres: blank(5) }));
   const [err, setErr] = useState("");
-  useEffect(() => { if (Object.keys(d.common).length || d.pres.some((x) => x !== null)) store.set(key, d); }, [d, key]);
+  useEffect(() => { if (Object.keys(d.common).length || d.pres.some((x) => x !== null) || d.remarks) store.set(key, d); }, [d, key]);
   useEffect(() => setErr(""), [d]);
   const get = (k: string) => d.common[k] ?? { c: blank(4), origin: "", reason: "" };
   const put = (k: string, p: Partial<Draft["common"][string]>) => setD((o) => ({ ...o, common: { ...o.common, [k]: { ...(o.common[k] ?? { c: blank(4), origin: "", reason: "" }), ...p } } }));
@@ -43,7 +47,7 @@ export default function ScoreStall({ stall, title, entries, uid, baseVersion, in
     const noReason = entries.find((e) => !["", "SHG-made"].includes(get(e.key).origin) && !get(e.key).reason.trim());
     if (missing) return setErr(`${missing} item(s) still blank. Every mark and origin is required.`);
     if (noReason) return setErr(`Write the reason for the origin choice of ${noReason.name}.`);
-    onSubmit({ p_idem: crypto.randomUUID(), p_stall: stall.id, p_pres: d.pres, p_base_version: baseVersion,
+    onSubmit({ p_idem: crypto.randomUUID(), p_stall: stall.id, p_pres: d.pres, p_base_version: baseVersion, p_remarks: (d.remarks ?? "").trim(),
       p_common: entries.map((e) => ({ key: e.key, c: get(e.key).c, origin: get(e.key).origin, reason: get(e.key).reason.trim() })) });
   };
 
@@ -69,6 +73,7 @@ export default function ScoreStall({ stall, title, entries, uid, baseVersion, in
         <div className="sec"><div><h3>Best Stall</h3><small>whole stall, once</small><p>Presentation</p></div><Ring v={total(d.pres)} of={50} /></div>
         <Criteria id="pres" list={PRES} value={d.pres} set={(pres) => setD((o) => ({ ...o, pres }))} />
       </section>
+      <Remarks id="stall" value={d.remarks ?? ""} set={(remarks) => setD((o) => ({ ...o, remarks }))} />
       <p className="skip">Cannot assess now?{" "}
         {["Stall closed", "Wrong listing", "Members absent"].map((r) => <button key={r} onClick={() => onSkip(r)}>{r}</button>)}</p>
       <footer>

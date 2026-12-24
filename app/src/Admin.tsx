@@ -9,10 +9,10 @@ import { AWARDS, workbook, backup, download, parseNominations, guessPhoto, recip
 
 const DASH = "https://script.google.com/macros/s/AKfycbzJGWFkvvbWJRQ7HqbS9SX8WDzevm07vumxwfrUj4g8SfJcvsFDJUbvwyaUwNv3L-Yk/exec";
 type Row = Record<string, unknown>;
-type Visit = { id: string; judge: string; stall_id: string; p: number[]; version: number; reopened: boolean; submitted_at: string };
+type Visit = { id: string; judge: string; stall_id: string; p: number[]; version: number; reopened: boolean; submitted_at: string; remarks?: string };
 type All = { settings: Settings; stalls: Stall[]; shgs: Shg[]; links: Link[]; noms: Nom[]; profiles: Profile[]; assigns: { judge: string; stall_id: string; seq: number }[];
   visits: Visit[]; common: { visit_id: string; shg_key: string; c: number[]; origin: string; origin_reason: string }[];
-  evals: { judge: string; nomination_id: string; m: number[]; reopened: boolean }[]; launches: Row[]; skips: Row[];
+  evals: { judge: string; nomination_id: string; m: number[]; reopened: boolean; remarks?: string }[]; launches: Row[]; skips: Row[];
   results: Record<string, Row[]>; issues: { discrepancy: Row[]; origin: Row[]; blocked: Row[]; reopened: number; testRows: number } };
 async function loadAll(): Promise<All> {
   const [s, stalls, shgs, links, noms, profiles, assigns, visits, common, evals, launches, skips, results, issues] = await Promise.all([
@@ -80,6 +80,9 @@ function Overview({ d }: P) {
     {group("row", (s) => [String(s.id).split("-")[0]])}
     {group("block", (s) => blocksOf(s.id))}
     <details><summary>Revisit notes ({d.skips.length})</summary><Table rows={d.skips.map((s) => ({ Judge: d.profiles.find((x) => x.user_id === s.judge)?.display_name, Stall: s.stall_id, Reason: s.reason, At: ist(s.at as string) }))} /></details>
+    {(() => { const who = (id: string) => d.profiles.find((x) => x.user_id === id)?.display_name ?? "";
+      const said = [...d.visits.filter((v) => v.remarks).map((v) => ({ For: d.stalls.filter((x) => x.id === v.stall_id).map((x) => unitName(x, d.stalls))[0], Judge: who(v.judge), Remarks: v.remarks })), ...d.evals.filter((e) => e.remarks).map((e) => ({ For: `${e.nomination_id} · ${d.noms.find((n) => n.id === e.nomination_id)?.product ?? ""}`, Judge: who(e.judge), Remarks: e.remarks }))];
+      return <details><summary>Judges' remarks ({said.length})</summary>{said.length ? <Table rows={said} /> : <p>No remarks yet.</p>}</details>; })()}
     <details open={!!d.issues.blocked.length}><summary>Roster problems ({d.issues.blocked.length})</summary><Table rows={d.issues.blocked} /></details>
     <details><summary>Judges differ by 3 or more on a criterion ({d.issues.discrepancy.length})</summary><Table rows={d.issues.discrepancy} /></details>
     <details><summary>Product origin flags ({d.issues.origin.length})</summary><Table rows={d.issues.origin} /></details>
@@ -343,8 +346,8 @@ function Results({ d, act }: P) {
     <Table rows={rows.map((r) => ({ Rank: r.rank ?? "—", Entry: cat === "district" ? NAMES[r.entity as string] : r.entity, Recipient: r.recipient ?? "", District: r.district ?? "", Block: r.block ?? "", Stall: r.stall ?? "", Score: f2(r.score), ...(cat === "district" ? { "Stall mean": f2(r.base), "Launch bonus": r.bonus } : {}), "Stalls": r.n ?? "", Status: r.score === null ? "N/A" : Number(r.pending) > 0 ? `incomplete (${r.pending})` : "complete",
       Tie: r.tie ? <button onClick={() => tie(r)}>TIE: record decision</button> : r.tieDecided ? "decided" : r.recipientTie ? "two SHGs tie in this State" : "", Detail: <button onClick={() => setSel(r.key as string)}>Judge marks</button> }))} />
     {picked && <div className="sheet"><h3>{String(picked.entity)}</h3>
-      {cat === "product" ? <Table rows={d.evals.filter((e) => e.nomination_id === picked.key).map((e) => ({ Judge: who(e.judge), "Marks (5)": e.m.join(" "), Total: e.m.reduce((a, b) => a + b, 0), Reopened: e.reopened }))} />
-        : <Table rows={d.visits.filter((v) => stallsFor(picked).includes(v.stall_id)).flatMap((v) => d.common.filter((c) => c.visit_id === v.id).map((c) => ({ Stall: v.stall_id, SHG: d.shgs.find((h) => String(h.id) === c.shg_key)?.name ?? "Theme exhibit", Judge: who(v.judge), "Common (4)": c.c.join(" "), "/40": c.c.reduce((a, b) => a + b, 0), "Presentation (5)": v.p.join(" "), "/50": v.p.reduce((a, b) => a + b, 0), Origin: c.origin, Reopened: v.reopened })))} />}
+      {cat === "product" ? <Table rows={d.evals.filter((e) => e.nomination_id === picked.key).map((e) => ({ Judge: who(e.judge), "Marks (5)": e.m.join(" "), Total: e.m.reduce((a, b) => a + b, 0), Remarks: e.remarks ?? "", Reopened: e.reopened }))} />
+        : <Table rows={d.visits.filter((v) => stallsFor(picked).includes(v.stall_id)).flatMap((v) => d.common.filter((c) => c.visit_id === v.id).map((c) => ({ Stall: v.stall_id, SHG: d.shgs.find((h) => String(h.id) === c.shg_key)?.name ?? "Theme exhibit", Judge: who(v.judge), "Common (4)": c.c.join(" "), "/40": c.c.reduce((a, b) => a + b, 0), "Presentation (5)": v.p.join(" "), "/50": v.p.reduce((a, b) => a + b, 0), Origin: c.origin, Remarks: v.remarks ?? "", Reopened: v.reopened })))} />}
       <button onClick={() => setSel(null)}>Close</button></div>}
     <h3>Recipient register</h3>
     <Table rows={recipients(d.results, d.settings.tulm_extra_approved)} />

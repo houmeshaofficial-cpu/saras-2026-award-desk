@@ -63,7 +63,7 @@ export async function flush(uid: string, onChange: () => void) {
       if (s.session?.user.id !== uid) break;
       const { error } = await sb.rpc(item.kind === "stall" ? "submit_stall" : "submit_product", item.args);
       const q = store.get<Queued[]>(queueKey(uid), []);
-      if (!error) { store.set(queueKey(uid), q.filter((x) => x.id !== item.id)); store.del(`desk:${uid}:draft:${item.target}`); }
+      if (!error) { store.set(queueKey(uid), q.filter((x) => x.id !== item.id)); store.del(`desk:${uid}:draft:${item.target}`); store.del(`desk:${uid}:draft:${item.target}:r`); }
       else if (!error.code || /fetch|network/i.test(error.message)) break; // offline: try later
       else store.set(queueKey(uid), q.map((x) => (x.id === item.id ? { ...x, error: error.message } : x))); // server refused: show, keep
       onChange();

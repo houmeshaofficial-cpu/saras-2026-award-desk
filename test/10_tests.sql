@@ -122,3 +122,10 @@ select t_eq((select count(*)::text from jsonb_array_elements(compute_results()->
 select t_fail($$select admin_stall('D-09','{"eligible":true}','x')$$,'partner stall made eligible on its own');
 select admin_pair('','D-09','test');
 select t_eq((select (unit_of is null)::text from stalls where id='D-09'),'true','pair can be separated');
+
+-- remarks
+select admin_assign('[{"judge":"00000000-0000-0000-0000-000000000001","stall":"D-04","seq":0}]');
+set role authenticated; select t_as('1');
+select t_eq(submit_stall(gen_random_uuid(),'D-04','[{"key":"THEME","c":[5,5,5,5],"origin":"SHG-made"}]','[5,5,5,5,5]',0,'  Good display ')->>'status','saved','stall with remarks');
+select t_eq((select remarks from visits where stall_id='D-04' and judge=auth.uid()),'Good display','remarks stored');
+reset role;
