@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { COLORS, NAMES, DISTRICTS, type Stall } from "./lib";
+import { COLORS, NAMES, DISTRICTS, unitName, type Stall } from "./lib";
 import { layout, W, W0, W1 } from "./layout";
 import type { Live } from "./live";
 
@@ -22,8 +22,8 @@ export default function GroundMap({ stalls, status, onPick, live, focus, plan = 
   const me = useRef<{ x: number; y: number } | null>(null), party = useRef<{ id: string; t: number } | null>(null);
   const hit = q.trim().toUpperCase().replace(/^([A-Z]+)[\s-]?(\d)$/, "$1-0$2").replace(/^([A-Z]+)\s?(\d\d)$/, "$1-$2");
   const themes = stalls.filter((s) => s.is_theme), at = live?.at ?? null;
-  const st = useMemo(() => new Map(stalls.map((s) => [s.id, status?.(s.id) ?? "none"] as const)), [stalls, status]);
-  const done = [...st.values()].filter((x) => x === "done" || x === "queued").length;
+  const st = useMemo(() => new Map(stalls.map((s) => [s.id, status?.(s.unit_of ?? s.id) ?? "none"] as const)), [stalls, status]);
+  const done = stalls.filter((s) => !s.unit_of && ["done", "queued"].includes(st.get(s.id)!)).length;
 
   const size = () => { const c = cv.current!; return { w: c.clientWidth, h: c.clientHeight }; };
   const centre = (x: number, y: number, k: number): View => { const { w, h } = size(); return { x: x - w / 2 / k, y: y - h / 2 / k, k }; };
@@ -77,7 +77,7 @@ export default function GroundMap({ stalls, status, onPick, live, focus, plan = 
       if ((pass === 1) !== lit) continue;
       let x = X(b.x), y = Y(b.y), w = b.w * k, h = b.h * k;
       if (x > cw + 20 || y > ch + 20 || x + w < -20 || y + h < -20) continue;
-      g.globalAlpha = (theme && !s.is_theme) || (hit.length > 2 && box(hit) && hit !== s.id) ? 0.22 : 1;
+      g.globalAlpha = (theme && !s.is_theme && !s.unit_of) || (hit.length > 2 && box(hit) && hit !== s.id) ? 0.22 : 1;
       const rad = 4 * k, col = COLORS[s.affiliation] ?? "#6B7280"; let ink = col;
       if (lit) { // scored: colour wave, sway, shine and a bouncing tick
         moving = true;
@@ -92,12 +92,12 @@ export default function GroundMap({ stalls, status, onPick, live, focus, plan = 
         g.fillStyle = f; rr(x, y, w, h, rad); g.fill();
         if (!calm) { g.save(); rr(x, y, w, h, rad); g.clip(); const p = ((t / 1700 + (b.x + b.y) * 0.004) % 1) * (h + w * 2) - w; g.fillStyle = "rgba(255,255,255,.38)"; g.beginPath(); g.moveTo(x, y + p); g.lineTo(x + w, y + p - w); g.lineTo(x + w, y + p - w + h * 0.22); g.lineTo(x, y + p + h * 0.22); g.fill(); g.restore(); }
         ink = "#FFFFFF";
-      } else if (!s.eligible) { g.fillStyle = "#E8EAF0"; rr(x, y, w, h, rad); g.fill(); ink = "#6B7280"; }
+      } else if (!s.eligible && !s.unit_of) { g.fillStyle = "#E8EAF0"; rr(x, y, w, h, rad); g.fill(); ink = "#6B7280"; }
       else { // not scored: calm and motionless
         g.fillStyle = tint.get(s.affiliation) ?? "#EEE"; rr(x, y, w, h, rad); g.fill();
         g.lineWidth = Math.max(0.6, 1.1 * k); g.strokeStyle = a === "revisit" ? "#C2410C" : col; if (a === "revisit") { g.lineWidth = Math.max(1.5, 2.4 * k); g.setLineDash([4, 3]); } g.stroke(); g.setLineDash([]);
       }
-      if (s.is_theme) { g.strokeStyle = "#F5A400"; g.lineWidth = Math.max(2, 3 * k); rr(x - 1.5, y - 1.5, w + 3, h + 3, rad + 2); g.stroke(); if (w > 8) text("★", x + w / 2, y - Math.max(5, 6 * k), Math.max(10, 13 * k), "#D98A00"); }
+      if (s.is_theme || s.unit_of) { g.strokeStyle = "#F5A400"; g.lineWidth = Math.max(2, 3 * k); rr(x - 1.5, y - 1.5, w + 3, h + 3, rad + 2); g.stroke(); if (w > 8) text("★", x + w / 2, y - Math.max(5, 6 * k), Math.max(10, 13 * k), "#D98A00"); }
       const code = s.affiliation === "VERIFY" ? "?" : s.affiliation === "VAC" ? "0" : s.affiliation;
       if (w >= 11) { const two = h > 24 && w >= 13, px = Math.min(w * 0.6, 15 + k * 2); if (two) text(code, x + w / 2, y + h * 0.33, px, ink, 800); text(String(s.num), x + w / 2, y + h * (two ? 0.7 : 0.54), px, ink, 700); }
       if (lit) { const br = Math.max(3, Math.min(9, w * 0.34)), by_ = y - br * 0.2 + (calm ? 0 : Math.abs(Math.sin(t / 380 + b.x)) * -3 * Math.min(1, k)); g.fillStyle = "#FFC21A"; g.beginPath(); g.arc(x + w - br * 0.3, by_, br, 0, 7); g.fill(); if (br > 3.8) text(a === "queued" ? "↑" : "✓", x + w - br * 0.3, by_ + br * 0.12, br * 1.6, "#0B2A86", 800); }
@@ -106,6 +106,7 @@ export default function GroundMap({ stalls, status, onPick, live, focus, plan = 
     }
     stops.forEach((b, i) => { const x = X(b.x + b.w / 2), y = Y(b.y + b.h) + 4; g.fillStyle = "#6D28D9"; g.beginPath(); g.arc(x, y, 9, 0, 7); g.fill(); text(String(i + 1), x, y + 1, 11, "#fff", 800); });
     const f = box(focus) ?? box(hit);
+    for (const u of f ? stalls.filter((s) => s.unit_of === f.id || (by.get(f.id)?.unit_of === s.id)) : []) { const b = box(u.id); if (b) { g.strokeStyle = "#E5197D"; g.lineWidth = 3; rr(X(b.x) - 4, Y(b.y) - 4, b.w * k + 8, b.h * k + 8, 7); g.stroke(); } }
     if (f) { const x = X(f.x + f.w / 2), y = Y(f.y) - 4; g.strokeStyle = "#E5197D"; g.lineWidth = 3; rr(X(f.x) - 4, Y(f.y) - 4, f.w * k + 8, f.h * k + 8, 7); g.stroke();
       g.fillStyle = "#E5197D"; g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x - 5, y - 13, x - 15, y - 17, x - 15, y - 29); g.arc(x, y - 29, 15, Math.PI, 0); g.bezierCurveTo(x + 15, y - 17, x + 5, y - 13, x, y); g.fill(); g.fillStyle = "#fff"; g.beginPath(); g.arc(x, y - 29, 6, 0, 7); g.fill();
       g.font = '800 14px "Baloo 2 Variable",sans-serif'; const tw = g.measureText(f.id).width + 18; g.fillStyle = "#0B2A86"; rr(x - tw / 2, y - 72, tw, 23, 11); g.fill(); text(f.id, x, y - 60, 14, "#fff", 800); }
@@ -174,7 +175,7 @@ export default function GroundMap({ stalls, status, onPick, live, focus, plan = 
         <button aria-pressed={key} onClick={() => setKey(!key)}>Key</button>
       </div>
       {theme && <ul className="list themes">{DISTRICTS.map((d) => { const s = themes.find((t) => t.theme_district === d); return (
-        <li key={d}><button disabled={!s} onClick={() => s && onPick(s)}><b style={{ background: COLORS[d] }}>{d}</b> {NAMES[d]} · {s ? `★ ${s.id}` : "Location pending verification"}</button></li>); })}</ul>}
+        <li key={d}><button disabled={!s} onClick={() => s && onPick(s)}><b style={{ background: COLORS[d] }}>{d}</b> {NAMES[d]} · {s ? `★ ${unitName(s, stalls)}` : "Location pending verification"}</button></li>); })}</ul>}
       {key && <p className="legend">
         {status && <><span><i className="k-done" />Scored (moving)</span><span><i className="k-wait" />Not scored (still)</span><span><i className="k-rev" />! Revisit</span></>}
         {[...DISTRICTS, "TU", "VS", "VERIFY"].map((d) => <span key={d}><i style={{ background: COLORS[d] }} />{d === "VERIFY" ? "?" : d} {NAMES[d]}</span>)}

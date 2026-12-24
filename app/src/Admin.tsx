@@ -1,5 +1,5 @@
 import { isValidElement, useCallback, useEffect, useState, type ReactNode } from "react";
-import { sb, all, rpc, photoUrl, f2, ist, store, NAMES, DISTRICTS, COLORS, type Profile, type Stall, type Shg, type Link, type Nom, type Settings } from "./lib";
+import { sb, all, rpc, photoUrl, f2, ist, store, NAMES, unitName, DISTRICTS, COLORS, type Profile, type Stall, type Shg, type Link, type Nom, type Settings } from "./lib";
 import GroundMap from "./Map";
 import { useLive } from "./live";
 import { Emblem } from "./ui";
@@ -105,8 +105,8 @@ function Roster({ d, act }: P) {
     <p>{d.stalls.length} stalls · {d.stalls.filter((s) => s.eligible).length} eligible · {count(d.stalls)} · {shared.length} shared stalls</p>
     <h3>District theme stalls ({d.stalls.filter((s) => s.is_theme).length}/8)</h3>
     <div className="scroll"><table><thead><tr><th>District</th><th>Stall</th><th>Confirmed by (source)</th><th>Verified</th><th></th></tr></thead><tbody>
-      {DISTRICTS.map((c) => { const s = d.stalls.find((x) => x.theme_district === c); return <tr key={c}><td><b style={{ color: COLORS[c] }}>{c}</b> {NAMES[c]}</td><td>{s?.id ?? "Location pending verification"}</td><td>{s?.theme_source}</td><td>{s?.theme_verified_at ? `${ist(s.theme_verified_at)} · ${d.profiles.find((x) => x.user_id === (s as unknown as Row).theme_verified_by)?.display_name ?? ""}` : ""}</td>
-        <td><button disabled={locked} onClick={() => { const id = prompt(`Physical stall number of the ${NAMES[c]} theme stall (blank to remove):`, s?.id ?? ""); if (id === null) return; const src = id ? prompt("Who confirmed it, and how? (e.g. organiser ground plan, name, date)") : ""; if (id && !src) return; act(() => rpc("admin_theme", { p_district: c, p_stall: id.trim().toUpperCase(), p_source: src })); }}>Set</button></td></tr>; })}
+      {DISTRICTS.map((c) => { const s = d.stalls.find((x) => x.theme_district === c); return <tr key={c}><td><b style={{ color: COLORS[c] }}>{c}</b> {NAMES[c]}</td><td>{s ? unitName(s, d.stalls) : "Location pending verification"}</td><td>{s?.theme_source}</td><td>{s?.theme_verified_at ? `${ist(s.theme_verified_at)} · ${d.profiles.find((x) => x.user_id === (s as unknown as Row).theme_verified_by)?.display_name ?? ""}` : ""}</td>
+        <td><button disabled={locked} onClick={() => { const id = prompt(`Physical stall number of the ${NAMES[c]} theme stall (blank to remove):`, s?.id ?? ""); if (id === null) return; const src = id ? prompt("Who confirmed it, and how? (e.g. organiser ground plan, name, date)") : ""; if (id && !src) return; act(() => rpc("admin_theme", { p_district: c, p_stall: id.trim().toUpperCase(), p_source: src })); }}>Set</button>{s && <button disabled={locked} onClick={() => { const old = d.stalls.find((x) => x.unit_of === s.id), id = prompt(`Second stall scored together with ${s.id} (blank to separate):`, old?.id ?? ""); if (id === null || (!id.trim() && !old)) return; act(() => rpc("admin_pair", { p_main: id.trim() ? s.id : "", p_partner: id.trim().toUpperCase() || old!.id, p_reason: "Admin" })); }}>Join</button>}</td></tr>; })}
     </tbody></table></div>
     {sel && <StallEdit key={sel.id} s={d.stalls.find((x) => x.id === sel.id)!} d={d} act={act} close={() => setSel(null)} />}
     <p className="note">Tap a stall to see or correct it.</p>
@@ -231,6 +231,7 @@ function Noms({ d, act }: P) {
   const check = (n: { shg_name: string; stall_id: string | null; district: string }) => {
     const s = d.stalls.find((x) => x.id === n.stall_id);
     if (!s) return { ok: false, t: n.stall_id ? `Stall ${n.stall_id} is not on the map` : "Stall number missing or not on the map" };
+    if ((s.is_theme || s.unit_of) && s.affiliation === n.district) return { ok: true, t: `Shown at the district theme stall ${s.id}` };
     const l = d.links.filter((x) => x.stall_id === s.id).map((x) => d.shgs.find((h) => h.id === x.shg_id)!), names = l.map((h) => h.name).join(", ") || "no SHG";
     if (!l.some((h) => { const a = plain(h.name), b = plain(n.shg_name); return !!b && (a === b || (b.length > 3 && a.includes(b)) || (a.length > 3 && b.includes(a))); })) return { ok: false, t: `Stall ${s.id} is registered to ${names}` };
     return s.affiliation === n.district || s.affiliation === "VERIFY" ? { ok: true, t: `SHG and stall ${s.id} match the map` } : { ok: false, t: `Stall ${s.id} belongs to ${NAMES[s.affiliation]}` };
@@ -277,7 +278,7 @@ function Noms({ d, act }: P) {
           {n.product && n.stall_id && <small>{check(n as Nom).ok ? "✓" : "⚠"} {check(n as Nom).t}</small>}</fieldset>)}
         <button className="primary">Save {NAMES[c]}</button><button type="button" onClick={() => setEdit(null)}>Close</button></form>
       : <div className="grid">{have.map((n, i) => n ? <div key={i} className="nom">{n.photo_path ? <img src={urls[n.photo_path]} alt={n.product} /> : <p className="warn">Photo missing{/^https:\/\/drive\.google\.com\//.test(n.photo_link) && <> · <a href={n.photo_link} target="_blank" rel="noreferrer">open form photo</a></>}</p>}
-          <b>{i + 1}. {n.product}</b><small>{n.shg_name}</small><small>{n.block} block · stall {n.stall_id ?? "?"}</small>{n.unique_text && <small>“{n.unique_text}”</small>}
+          <b>{i + 1}. {n.product}</b><small>{n.shg_name}</small><small>{n.block}{n.block && " block"} · stall {n.stall_id ?? "?"}</small>{n.unique_text && <small>“{n.unique_text}”</small>}
           <small className={check(n).ok ? "okay" : "warn"}>{check(n).ok ? "✓" : "⚠"} {check(n).t}</small>
           <label className="attach">{n.photo_path ? "Change photo" : "Add photo"}<input type="file" accept="image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) act(() => attach(n, f), "Photo saved"); }} /></label></div>
         : <div key={i} className="nom"><b>{i + 1}.</b><small>Not received</small></div>)}</div>}

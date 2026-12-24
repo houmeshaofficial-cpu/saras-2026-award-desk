@@ -25,8 +25,8 @@ export function Criteria({ list, value, set, id }: { list: string[][]; value: Ma
 export type Entry = { key: string; name: string; sub: string };
 type Draft = { common: Record<string, { c: Marks; origin: string; reason: string }>; pres: Marks };
 
-export default function ScoreStall({ stall, entries, uid, baseVersion, initial, onSubmit, onBack, onSkip, onWhere }: {
-  stall: Stall; entries: Entry[]; uid: string; baseVersion: number; initial?: Draft; onBack: () => void;
+export default function ScoreStall({ stall, title, entries, uid, baseVersion, initial, onSubmit, onBack, onSkip, onWhere }: {
+  stall: Stall; title: string; entries: Entry[]; uid: string; baseVersion: number; initial?: Draft; onBack: () => void;
   onSubmit: (args: Record<string, unknown>) => void; onSkip: (reason: string) => void; onWhere: () => void;
 }) {
   const key = `desk:${uid}:draft:${stall.id}`;
@@ -51,7 +51,7 @@ export default function ScoreStall({ stall, entries, uid, baseVersion, initial, 
     <main className="score">
       <header className="hero" style={{ "--c": COLORS[stall.affiliation] } as CSSProperties}>
         <div className="herobar"><button onClick={onBack}>← Map</button><button onClick={onWhere}><Pin /> Where is this?</button></div>
-        <h2>{stall.id}<span className="chip">{NAMES[stall.affiliation]}{stall.state && ` · ${stall.state}`}</span>{stall.is_theme && <span className="gold-chip">★ {stall.theme_district} DISTRICT THEME STALL</span>}</h2>
+        <h2>{title}<span className="chip">{NAMES[stall.affiliation]}{stall.state && ` · ${stall.state}`}</span>{stall.is_theme && <span className="gold-chip">★ {stall.theme_district} DISTRICT THEME STALL</span>}</h2>
         <p>{stall.size} ft · Counts for: {stall.is_theme ? "District, Best Stall" : stall.affiliation === "TU" ? "TULM, Best Stall" : stall.affiliation === "VS" ? "Best State, Best Stall" : "District, Block, SHG, Best Stall"}</p>
         <progress max={all} value={all - missing} aria-label={`${all - missing} of ${all} filled`} />
       </header>

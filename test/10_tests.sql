@@ -112,3 +112,13 @@ reset role; select t_as('a');
 select t_eq(count(*)::text,'2','equal products show as a tie') from jsonb_array_elements(compute_results()->'product') e where (e->>'tie')::boolean;
 select admin_tie('product','["WT-2","WT-1"]','committee note');
 select t_eq(e->>'key','WT-2','tie decision orders the winner') from jsonb_array_elements(compute_results()->'product') e where e->>'rank'='1';
+-- two stalls joined as one theme unit (D-04 is the WT theme stall)
+select t_as('a');
+insert into stalls(id,row_code,num,size,affiliation,eligible,reason) values ('D-09','D',9,'5x15','WT',true,'');
+select t_fail($$select admin_pair('D-01','D-09','x')$$,'pairing with a stall that is not a theme stall');
+select admin_pair('D-04','D-09','test');
+select t_eq((select e->>'entity' from jsonb_array_elements(compute_results()->'stall') e where e->>'key'='D-04'),'D-04 + D-09','pair shown as one unit');
+select t_eq((select count(*)::text from jsonb_array_elements(compute_results()->'stall') e where e->>'key'='D-09'),'0','partner stall not ranked separately');
+select t_fail($$select admin_stall('D-09','{"eligible":true}','x')$$,'partner stall made eligible on its own');
+select admin_pair('','D-09','test');
+select t_eq((select (unit_of is null)::text from stalls where id='D-09'),'true','pair can be separated');

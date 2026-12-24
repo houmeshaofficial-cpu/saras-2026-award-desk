@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { sb, all, rpc, store, flush, queueKey, photoUrl, NAMES, COLORS, ist, type Profile, type Stall, type Shg, type Link, type Nom, type Settings, type Queued } from "./lib";
+import { sb, all, rpc, store, flush, queueKey, photoUrl, NAMES, COLORS, unitName, ist, type Profile, type Stall, type Shg, type Link, type Nom, type Settings, type Queued } from "./lib";
 import GroundMap, { type Status } from "./Map";
 import { layout } from "./layout";
 import { useLive } from "./live";
@@ -65,9 +65,11 @@ export default function Judge({ me, signOut }: { me: Profile; signOut: () => voi
   if (!data) return <main><p>{online ? "Loading the ground map…" : "No internet and nothing saved on this phone yet. Connect once to download the stalls."}</p><button onClick={signOut}>Sign out</button></main>;
   const { by, route, status } = info_;
   const entriesOf = (s: Stall): Entry[] => s.is_theme
-    ? [{ key: "THEME", name: `${NAMES[s.theme_district!]} theme exhibit`, sub: "district-level exhibit" }]
+    ? [{ key: "THEME", name: `${NAMES[s.theme_district!]} theme exhibit`, sub: s.id !== name(s) ? `${name(s)}, scored together as one` : "district-level exhibit" }]
     : data.links.filter((l) => l.stall_id === s.id).map((l) => { const h = data.shgs.find((x) => x.id === l.shg_id)!; return { key: String(h.id), name: h.name, sub: [h.block ? `${h.block} block` : h.state, l.products].filter(Boolean).join(" · ") }; });
-  const pick = (s: Stall) => {
+  const name = (s: Stall) => unitName(s, data.stalls);
+  const pick = (hit: Stall) => {
+    const s = (hit.unit_of && by.get(hit.unit_of)) || hit; // either stall of a pair opens the shared unit
     setMsg("");
     setInfo(s);
   };
@@ -83,13 +85,13 @@ export default function Judge({ me, signOut }: { me: Profile; signOut: () => voi
   const leave = () => { if (!queue.length || confirm(`${queue.length} submission(s) have NOT been sent. They stay on this phone and send when you sign in again. Sign out?`)) signOut(); };
 
   const whereSheet = where && <div className="veil" onClick={() => setWhere(null)}><div className="where-sheet" role="dialog" aria-label="Where is this stall" onClick={(e) => e.stopPropagation()}>
-    <div className="sec"><div><h3><Pin /> Stall {where}</h3><small>{live.at ? `You are near ${live.near ?? "the ground"}. Your marks are kept.` : "The pink pin is this stall. Your marks are kept."}</small></div><button className="primary" onClick={() => setWhere(null)}>Back to marks</button></div>
+    <div className="sec"><div><h3><Pin /> Stall {name(by.get(where)!)}</h3><small>{live.at ? `You are near ${live.near ?? "the ground"}. Your marks are kept.` : "The pink pin is this stall. Your marks are kept."}</small></div><button className="primary" onClick={() => setWhere(null)}>Back to marks</button></div>
     <GroundMap stalls={data.stalls} status={status} focus={where} live={live} onPick={() => {}} plan={plan} /></div></div>;
   const stall = open ? by.get(open) : undefined;
   if (stall && route.some((r) => r.id === stall.id) && ["pending", "revisit"].includes(status(stall.id))) {
     const v = data.visits.find((x) => x.stall_id === stall.id);
     const initial = v && { pres: v.p as Marks, common: Object.fromEntries(data.common.filter((c) => c.visit_id === v.id).map((c) => [c.shg_key, { c: c.c as Marks, origin: c.origin, reason: c.origin_reason }])) };
-    return <>{where && whereSheet}<ScoreStall key={stall.id} stall={stall} entries={entriesOf(stall)} uid={uid} baseVersion={v?.version ?? 0} initial={initial}
+    return <>{where && whereSheet}<ScoreStall key={stall.id} stall={stall} title={name(stall)} entries={entriesOf(stall)} uid={uid} baseVersion={v?.version ?? 0} initial={initial}
       onBack={() => { setOpen(null); location.hash = ""; }}
       onWhere={() => setWhere(stall.id)} onSkip={async (reason) => { try { await rpc("skip_stall", { p_stall: stall.id, p_reason: reason }); setMsg(`${stall.id}: marked for revisit (${reason})`); } catch { setMsg("Could not save the revisit note: no internet."); } setOpen(null); refresh(); }}
       onSubmit={(args) => enqueue({ id: args.p_idem as string, kind: "stall", target: stall.id, args })} /></>;
@@ -98,9 +100,9 @@ export default function Judge({ me, signOut }: { me: Profile; signOut: () => voi
   if (nom) return <Product nom={nom} uid={uid} prev={data.products.find((p) => p.nomination_id === nom.id)} onBack={() => setProd(null)}
     onSubmit={(args) => enqueue({ id: args.p_idem as string, kind: "product", target: nom.id, args })} />;
 
-  const found = data.stalls.filter((s) => {
+  const found = data.stalls.filter((s) => !s.unit_of).filter((s) => {
     const names = entriesOf(s).map((e) => `${e.name} ${e.sub}`).join(" ");
-    return `${s.id} ${s.affiliation} ${NAMES[s.affiliation]} ${names} ${s.is_theme ? "theme" : ""}`.toLowerCase().includes(q.toLowerCase());
+    return `${name(s)} ${s.affiliation} ${NAMES[s.affiliation]} ${names} ${s.is_theme ? "theme" : ""}`.toLowerCase().includes(q.toLowerCase());
   });
   const doneN = (counts.done ?? 0) + (counts.queued ?? 0), pct = Math.round((100 * doneN) / (route.length || 1));
   const boxes = new Map(layout(data.stalls).boxes.map((b) => [b.id, b]));
@@ -126,7 +128,7 @@ export default function Judge({ me, signOut }: { me: Profile; signOut: () => voi
         <button onClick={() => { const n = queue.filter((y) => y.id !== x.id); store.set(queueKey(uid), n); setQueue(n); refresh(); }}>Remove from queue (draft is kept)</button></p>)}
 
       {info && <div className="veil" onClick={() => setInfo(null)}><div className="card-sheet" role="dialog" aria-label="Stall details" onClick={(e) => e.stopPropagation()} style={{ "--c": COLORS[info.affiliation] } as CSSProperties}>
-        <div className="sec"><div><h3>{info.id} <span className="chip">{NAMES[info.affiliation]}</span>{info.is_theme && <span className="gold-chip">★ {info.theme_district} THEME</span>}</h3>
+        <div className="sec"><div><h3>{name(info)} <span className="chip">{NAMES[info.affiliation]}</span>{info.is_theme && <span className="gold-chip">★ {info.theme_district} THEME</span>}</h3>
           <small>{entriesOf(info).map((e) => [e.name, e.sub].filter(Boolean).join(" · ")).join(" / ") || "No SHG listed"}</small></div><button className="x" aria-label="Close" onClick={() => setInfo(null)}>×</button></div>
         {!can(info) && <p><b>{!info.eligible ? `Not assessed: ${info.reason}` : status(info.id) === "done" ? "You have scored this stall. Ask the admin to reopen it if a correction is needed." : status(info.id) === "queued" ? "Saved on this phone, waiting to send." : "Not assigned to you."}</b></p>}
         {status(info.id) === "done" && marksOf(visitOf(info.id)!)}
@@ -144,7 +146,7 @@ export default function Judge({ me, signOut }: { me: Profile; signOut: () => voi
         {!q && <div className="seg">{([["todo", "To score"], ["plan", "My route"], ["done", "Scored"], ["revisit", "Revisit"]] as const).map(([k, t]) => <button key={k} aria-pressed={show === k} onClick={() => setShow(k)}>{t}</button>)}</div>}
         {!q && show === "todo" && live.at && <p className="hint">Nearest to you first. Go in any order you like.</p>}
         <ul className="rows">{shown.map((s) => { const t = status(s.id), i = plan.indexOf(s.id), why = data.skips.find((x) => x.stall_id === s.id)?.reason, v = visitOf(s.id); return (
-          <li key={s.id} className={t} style={{ "--c": COLORS[s.affiliation] } as CSSProperties}><button onClick={() => pick(s)}><b className="no">{s.id}</b><span>{entriesOf(s).map((e) => e.name).join(", ") || s.reason || "No SHG listed"}<small>{NAMES[s.affiliation]}{[...new Set(data.links.filter((l) => l.stall_id === s.id).map((l) => data.shgs.find((h) => h.id === l.shg_id)?.block))].filter(Boolean).map((b) => ` · ${b} block`)}{s.is_theme ? " · ★ Theme" : ""}{why && t === "revisit" ? ` · ${why}` : ""}</small></span>
+          <li key={s.id} className={t} style={{ "--c": COLORS[s.affiliation] } as CSSProperties}><button onClick={() => pick(s)}><b className="no">{name(s)}</b><span>{entriesOf(s).map((e) => e.name).join(", ") || s.reason || "No SHG listed"}<small>{NAMES[s.affiliation]}{[...new Set(data.links.filter((l) => l.stall_id === s.id).map((l) => data.shgs.find((h) => h.id === l.shg_id)?.block))].filter(Boolean).map((b) => ` · ${b} block`)}{s.is_theme ? " · ★ Theme" : ""}{why && t === "revisit" ? ` · ${why}` : ""}</small></span>
             <em>{!s.eligible ? "Not assessed" : t === "done" && v ? `${total(v.p)}/50` : t === "queued" ? "Queued" : t === "revisit" ? "Revisit" : i >= 0 ? `Stop ${i + 1}` : ""}</em></button></li>); })}</ul>
         {!shown.length && <p className="hint">{q ? "No stall matches." : show === "plan" ? "Your route is empty. Tap any stall on the map and choose “Add to my route”, or just walk and score in any order." : show === "todo" ? (route.length ? "Every stall is scored. Well done!" : "No stalls are assigned to you yet.") : "Nothing here yet."}</p>}
         {show === "plan" && !!plan.length && !q && <button onClick={() => setPlan([])}>Clear my route</button>}
@@ -160,7 +162,7 @@ export default function Judge({ me, signOut }: { me: Profile; signOut: () => voi
         <h3>Scored stalls</h3>
         <ul className="list">
           {queue.map((x) => <li key={x.id} className="scorecard"><h3>{x.target} <em>waiting to send</em></h3></li>)}
-          {[...data.visits].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map((v) => <li key={v.id} className="scorecard" style={{ "--c": COLORS[by.get(v.stall_id)?.affiliation ?? "X"] } as CSSProperties}><h3>{v.stall_id} <em>{v.reopened ? "REOPENED" : ist(v.submitted_at)}</em></h3>{marksOf(v)}</li>)}
+          {[...data.visits].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map((v) => <li key={v.id} className="scorecard" style={{ "--c": COLORS[by.get(v.stall_id)?.affiliation ?? "X"] } as CSSProperties}><h3>{by.get(v.stall_id) ? name(by.get(v.stall_id)!) : v.stall_id} <em>{v.reopened ? "REOPENED" : ist(v.submitted_at)}</em></h3>{marksOf(v)}</li>)}
           {data.products.map((p) => <li key={p.nomination_id} className="scorecard"><h3>{p.nomination_id} <em>{p.reopened ? "REOPENED" : ist(p.submitted_at)}</em></h3><div className="marksof"><div><Ring v={total(p.m)} of={50} /><Bars list={PRODUCT} m={p.m} /></div></div></li>)}
         </ul>
         {!data.visits.length && !queue.length && <p className="hint">Your marks will appear here after your first stall.</p>}

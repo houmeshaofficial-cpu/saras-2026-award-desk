@@ -4,13 +4,15 @@ export const sb = createClient(import.meta.env.VITE_SUPABASE_URL || "http://loca
 
 export type Profile = { user_id: string; login_id: string; display_name: string; role: "admin" | "judge"; panel: string; active: boolean };
 export type Stall = { id: string; row_code: string; num: number; size: string; affiliation: string; state: string; eligible: boolean; reason: string;
-  is_theme: boolean; theme_district: string | null; theme_block: string | null; theme_source: string | null; theme_verified_at: string | null };
+  is_theme: boolean; theme_district: string | null; theme_block: string | null; theme_source: string | null; theme_verified_at: string | null; unit_of?: string | null };
 export type Shg = { id: number; name: string; affiliation: string; block: string; state: string };
 export type Link = { stall_id: string; shg_id: number; products: string };
 export type Nom = { id: string; district: string; slot: number; product: string; shg_name: string; block: string; stall_id: string | null; unique_text: string; official: string; photo_path: string | null; photo_link: string };
 export type Settings = { roster_version: number; roster_locked: boolean; assignments_locked: boolean; scoring_open: boolean; test_mode: boolean; theme_exception: string; tulm_extra_approved: boolean; calibration: Cal[] };
 export type Cal = { lat: number; lng: number; x: number; y: number; label: string };
 
+/** "O-01 + N-01" when two stalls are scored as one. */
+export const unitName = (s: Stall, stalls: Stall[]) => [s.id, ...stalls.filter((x) => x.unit_of === s.id).map((x) => x.id)].join(" + ");
 export const DISTRICTS = ["WT", "GM", "ST", "NT", "DH", "KH", "UN", "SP"] as const;
 export const NAMES: Record<string, string> = { WT: "West Tripura", GM: "Gomati", ST: "South Tripura", NT: "North Tripura", DH: "Dhalai", KH: "Khowai", UN: "Unakoti", SP: "Sepahijala",
   TU: "TULM", VS: "Visiting State", X: "Institution / bank (excluded)", VAC: "Vacant", VERIFY: "Affiliation to verify", FS: "Food service (excluded)" };

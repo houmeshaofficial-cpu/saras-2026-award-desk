@@ -66,7 +66,7 @@ export function parseNominations(text: string) {
     seen.add(d);
     for (let slot = 1; slot <= 3; slot++) {
       const g = (re: string) => (r[col(new RegExp(`^product ${slot}\\s*.\\s*${re}`, "i"))] ?? "").trim();
-      const n = { district: d, slot: String(slot), product: g("product name"), shg_name: g("producing shg"), block: g("block"), stall_id: g("stall").toUpperCase().replace(/\s|STALL|NO\.?|:/g, "").replace(/^([A-Z])-?(\d)$/, "$1-0$2").replace(/^([A-Z])(\d\d)$/, "$1-$2"), unique_text: g("what makes"), official: (r[col(/official/i)] ?? "").trim(), photo_link: g("photo") };
+      const n = { district: d, slot: String(slot), product: g("product name"), shg_name: g("producing shg"), block: g("block").replace(/\s*\(?\b(RD )?block\b\)?\s*$/i, ""), stall_id: g("stall").split(/[&,/]| and /i)[0].toUpperCase().replace(/\s|STALL|NO\.?|:/g, "").replace(/^([A-Z])-?(\d)$/, "$1-0$2").replace(/^([A-Z])(\d\d)$/, "$1-$2"), unique_text: g("what makes").replace(/\*\*/g, ""), official: (r[col(/official/i)] ?? "").trim(), photo_link: g("photo") };
       const miss = (["product", "shg_name", "stall_id", "photo_link"] as const).filter((k) => !n[k]);
       if (miss.length) problems.push(`${d}-${slot}: missing ${miss.join(", ")}`);
       if (n.product) { const i = noms.findIndex((x) => x.district === d && x.slot === n.slot); if (i >= 0) noms[i] = n; else noms.push(n); }
