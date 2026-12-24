@@ -206,11 +206,27 @@ function Reopen({ d, act }: P) {
     <button disabled={!j || !t || !why} onClick={() => act(() => rpc("admin_reopen", { p_judge: j, p_target: t, p_reason: why }), "Reopened. The original is kept in history.")}>Reopen</button></div>;
 }
 
+/** Finds the picture inside the plain dark frame a browser draws around an opened photo. */
+function inside(img: ImageBitmap) {
+  const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+  const g = c.getContext("2d", { willReadFrequently: true })!; g.drawImage(img, 0, 0);
+  const { data } = g.getImageData(0, 0, img.width, img.height), W = img.width, H = img.height;
+  const dark = (x: number, y: number) => { const i = (y * W + x) * 4; return Math.abs(data[i] - 14) < 5 && Math.abs(data[i + 1] - 14) < 5 && Math.abs(data[i + 2] - 14) < 5; };
+  const all_ = { x: 0, y: 0, w: W, h: H };
+  if (![[2, 2], [W - 3, 2], [2, H - 3], [W - 3, H - 3]].some(([x, y]) => dark(x, y))) return all_;
+  const line = (n: number, at: (i: number) => boolean) => { let k = 0; for (let i = 0; i < n; i += 3) if (at(i)) k++; return k > (n / 3) * 0.985; };
+  let l = W >> 1, r = W >> 1, t = H >> 1, b = H >> 1;
+  while (l > 0 && !line(H, (y) => dark(l - 1, y))) l--;
+  while (r < W - 1 && !line(H, (y) => dark(r + 1, y))) r++;
+  while (t > 0 && !line(r - l, (x) => dark(l + x, t - 1))) t--;
+  while (b < H - 1 && !line(r - l, (x) => dark(l + x, b + 1))) b++;
+  return r - l < W * 0.12 || b - t < H * 0.12 ? all_ : { x: l + 1, y: t + (t ? 1 : 0), w: r - l - 1, h: b - t - (t ? 1 : 0) };
+}
 async function compress(file: File): Promise<Blob> {
-  const img = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(img.width, img.height));
-  const c = document.createElement("canvas"); c.width = img.width * k; c.height = img.height * k;
-  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("Could not read the photo"))), "image/jpeg", 0.82));
+  const img = await createImageBitmap(file), a = inside(img), k = Math.min(1, 1600 / Math.max(a.w, a.h));
+  const c = document.createElement("canvas"); c.width = Math.round(a.w * k); c.height = Math.round(a.h * k);
+  c.getContext("2d")!.drawImage(img, a.x, a.y, a.w, a.h, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error("Could not read the photo"))), "image/jpeg", 0.88));
 }
 async function upload(id: string, file: File) {
   const path = `display/${id}-${Date.now()}.jpg`;
