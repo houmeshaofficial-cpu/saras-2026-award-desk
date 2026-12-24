@@ -52,5 +52,5 @@ export function compare(p: ReturnType<typeof buildRoster>, now: { id: string; af
   return p.stalls.flatMap((s) => { const n = p.shgs.filter((x) => x.stall === s.id).map((x) => x.name), h = here.get(s.id), m = names(s.id);
     return !h ? [{ Stall: s.id, Difference: "Not in the Award Desk", Dashboard: n.join(", "), "Award Desk": "" }]
       : key(n) !== key(m) ? [{ Stall: s.id, Difference: "SHG", Dashboard: n.join(", "), "Award Desk": m.join(", ") }]
-      : h.affiliation !== s.affiliation ? [{ Stall: s.id, Difference: "District / group", Dashboard: s.affiliation, "Award Desk": h.affiliation }] : []; });
+      : s.affiliation !== "VERIFY" && h.affiliation !== s.affiliation ? [{ Stall: s.id, Difference: "District / group", Dashboard: s.affiliation, "Award Desk": h.affiliation }] : []; });
 }
