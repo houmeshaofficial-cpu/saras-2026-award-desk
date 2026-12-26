@@ -22,7 +22,7 @@ export default function GroundMap({ stalls, status, onPick, live, focus, plan = 
   const me = useRef<{ x: number; y: number } | null>(null), party = useRef<{ id: string; t: number } | null>(null);
   const hit = q.trim().toUpperCase().replace(/^([A-Z]+)[\s-]?(\d)$/, "$1-0$2").replace(/^([A-Z]+)\s?(\d\d)$/, "$1-$2");
   const themes = stalls.filter((s) => s.is_theme), at = live?.at ?? null;
-  const st = useMemo(() => new Map(stalls.map((s) => [s.id, status?.(s.unit_of ?? s.id) ?? "none"] as const)), [stalls, status]);
+  const st = useMemo(() => new Map(stalls.map((s) => [s.id, s.eligible || s.unit_of ? status?.(s.unit_of ?? s.id) ?? "none" : "none"] as const)), [stalls, status]);
   const done = stalls.filter((s) => !s.unit_of && ["done", "queued"].includes(st.get(s.id)!)).length;
 
   const size = () => { const c = cv.current!; return { w: c.clientWidth, h: c.clientHeight }; };

@@ -25,14 +25,15 @@ export async function workbook(settings: Settings) {
   add("Overview", [{ Event: EVENT, "Exported (IST)": ist(), "Roster version": settings.roster_version, "Roster locked": settings.roster_locked, "Test mode": settings.test_mode, Submissions: b.visits.length, "Product marks": b.product_evals.length }]);
   const who = new Map(b.profiles.map((p) => [p.user_id, p.display_name]));
   const names = new Map(b.shgs.map((s) => [String(s.id), s.name]));
+  const listed = new Set(b.stalls.filter((s) => s.eligible).map((s) => s.id)), counted = (id: unknown) => (listed.has(id) ? "Yes" : "No, not in the final list");
   const visit = new Map(b.visits.map((v) => [v.id, v]));
-  add("Raw common marks", b.common_scores.map((c) => { const v = visit.get(c.visit_id)!, m = c.c as number[]; return { Judge: who.get(v.judge), Stall: v.stall_id, SHG: names.get(String(c.shg_key)) ?? c.shg_key, Display: m[0], Variety: m[1], Innovation: m[2], Pricing: m[3], Total: m.reduce((a, x) => a + x, 0), Origin: c.origin, Reason: c.origin_reason, Version: v.version, Reopened: v.reopened, Test: v.is_test, "Submitted (IST)": ist(v.submitted_at as string) }; }));
-  add("Raw presentation marks", b.visits.map((v) => { const m = v.p as number[]; return { Judge: who.get(v.judge), Stall: v.stall_id, Decoration: m[0], Arrangement: m[1], Visibility: m[2], Information: m[3], Appeal: m[4], Remarks: v.remarks ?? "", Total: m.reduce((a, x) => a + x, 0), Version: v.version, Reopened: v.reopened, Test: v.is_test }; }));
+  add("Raw common marks", b.common_scores.map((c) => { const v = visit.get(c.visit_id)!, m = c.c as number[]; return { Judge: who.get(v.judge), Stall: v.stall_id, Counted: counted(v.stall_id), SHG: names.get(String(c.shg_key)) ?? c.shg_key, Display: m[0], Variety: m[1], Innovation: m[2], Pricing: m[3], Total: m.reduce((a, x) => a + x, 0), Origin: c.origin, Reason: c.origin_reason, Version: v.version, Reopened: v.reopened, Test: v.is_test, "Submitted (IST)": ist(v.submitted_at as string) }; }));
+  add("Raw presentation marks", b.visits.map((v) => { const m = v.p as number[]; return { Judge: who.get(v.judge), Stall: v.stall_id, Counted: counted(v.stall_id), Decoration: m[0], Arrangement: m[1], Visibility: m[2], Information: m[3], Appeal: m[4], Remarks: v.remarks ?? "", Total: m.reduce((a, x) => a + x, 0), Version: v.version, Reopened: v.reopened, Test: v.is_test }; }));
   add("Raw product marks", b.product_evals.map((e) => { const m = e.m as number[]; return { Judge: who.get(e.judge), Nomination: e.nomination_id, Innovation: m[0], Packaging: m[1], Labelling: m[2], Pricing: m[3], Marketability: m[4], Remarks: e.remarks ?? "", Total: m.reduce((a, x) => a + x, 0), Version: e.version, Reopened: e.reopened, Test: e.is_test }; }));
   add("Common SHG-stall", r.shgStall); add("Stalls", r.stalls);
   for (const [k, title] of AWARDS) add(title, r[k] ?? []);
   add("Launches", b.launches);
-  add("Incomplete", r.stalls.filter((s) => !s.complete));
+  add("Not marked", r.stalls.filter((s) => !s.complete));
   add("Issues", Object.entries(issues).flatMap(([k, v]) => (Array.isArray(v) ? v.map((x) => ({ Type: k, ...(x as Row) })) : [{ Type: k, count: v }])));
   add("Recipients", recipients(r, settings.tulm_extra_approved));
   add("Audit", b.audit);

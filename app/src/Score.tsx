@@ -56,7 +56,7 @@ export default function ScoreStall({ stall, title, entries, uid, baseVersion, in
       <header className="hero" style={{ "--c": COLORS[stall.affiliation] } as CSSProperties}>
         <div className="herobar"><button onClick={onBack}>← Map</button><button onClick={onWhere}><Pin /> Where is this?</button></div>
         <h2>{title}<span className="chip">{NAMES[stall.affiliation]}{stall.state && ` · ${stall.state}`}</span>{stall.is_theme && <span className="gold-chip">★ {stall.theme_district} DISTRICT THEME STALL</span>}</h2>
-        <p>{stall.size} ft · Counts for: {stall.is_theme ? "District, Best Stall" : stall.affiliation === "TU" ? "TULM, Best Stall" : stall.affiliation === "VS" ? "Best State, Best Stall" : "District, Block, SHG, Best Stall"}</p>
+        <p>{stall.size} ft · Counts for: {stall.is_theme ? "District award only" : stall.affiliation === "TU" ? "TULM" : stall.affiliation === "VS" ? "Best State" : "Best Block, Best SHG, Best Stall"}</p>
         <progress max={all} value={all - missing} aria-label={`${all - missing} of ${all} filled`} />
       </header>
       {!entries.length && <p className="warn">No SHG is mapped to this stall. Ask the admin to fix the roster.</p>}

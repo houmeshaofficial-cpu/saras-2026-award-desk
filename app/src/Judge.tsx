@@ -109,7 +109,7 @@ export default function Judge({ me, signOut }: { me: Profile; signOut: () => voi
   const far = (s: Stall) => { const b = boxes.get(s.id); return live.at && b ? Math.hypot(b.x + b.w / 2 - live.at.x, b.y + b.h / 2 - live.at.y) : 0; };
   const shown = q ? found : show === "plan" ? plan.map((id) => by.get(id)!).filter(Boolean)
     : route.filter((s) => { const t = status(s.id); return show === "todo" ? t === "pending" : show === "done" ? t === "done" || t === "queued" : t === "revisit"; }).sort((a, b) => live.at && show === "todo" ? far(a) - far(b) : a.id.localeCompare(b.id));
-  const sum = data.visits.filter((v) => !v.reopened), avg = sum.length ? sum.reduce((a, v) => a + total(v.p), 0) / sum.length : 0;
+  const sum = data.visits.filter((v) => !v.reopened && by.get(v.stall_id)?.eligible), avg = sum.length ? sum.reduce((a, v) => a + total(v.p), 0) / sum.length : 0;
   const visitOf = (id: string) => data.visits.find((v) => v.stall_id === id);
   const marksOf = (v: Data["visits"][number]) => <div className="marksof">
     <div><Ring v={total(v.p)} of={50} /><Bars list={PRES} m={v.p} /></div>
@@ -162,7 +162,7 @@ export default function Judge({ me, signOut }: { me: Profile; signOut: () => voi
         <h3>Scored stalls</h3>
         <ul className="list">
           {queue.map((x) => <li key={x.id} className="scorecard"><h3>{x.target} <em>waiting to send</em></h3></li>)}
-          {[...data.visits].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map((v) => <li key={v.id} className="scorecard" style={{ "--c": COLORS[by.get(v.stall_id)?.affiliation ?? "X"] } as CSSProperties}><h3>{by.get(v.stall_id) ? name(by.get(v.stall_id)!) : v.stall_id} <em>{v.reopened ? "REOPENED" : ist(v.submitted_at)}</em></h3>{marksOf(v)}</li>)}
+          {[...data.visits].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map((v) => <li key={v.id} className="scorecard" style={{ "--c": COLORS[by.get(v.stall_id)?.affiliation ?? "X"] } as CSSProperties}><h3>{by.get(v.stall_id) ? name(by.get(v.stall_id)!) : v.stall_id} <em>{v.reopened ? "REOPENED" : by.get(v.stall_id)?.eligible ? ist(v.submitted_at) : "Kept, not counted: not in the final list"}</em></h3>{marksOf(v)}</li>)}
           {data.products.map((p) => <li key={p.nomination_id} className="scorecard"><h3>{p.nomination_id} <em>{p.reopened ? "REOPENED" : ist(p.submitted_at)}</em></h3><div className="marksof"><div><Ring v={total(p.m)} of={50} /><Bars list={PRODUCT} m={p.m} /></div>{p.remarks && <p className="said">{p.remarks}</p>}</div></li>)}
         </ul>
         {!data.visits.length && !queue.length && <p className="hint">Your marks will appear here after your first stall.</p>}
