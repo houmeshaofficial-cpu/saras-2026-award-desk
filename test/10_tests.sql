@@ -69,7 +69,7 @@ select admin_launch(jsonb_build_object('id',id,'verified',true)) from launches;
 create temp table r as select compute_results() j;
 create temp view x as select c.key cat, e from r, jsonb_each(r.j) c, jsonb_array_elements(c.value) e;
 select t_eq(count(*)::text,'2','two visiting States ranked') from x where cat='state';
-select t_eq(round((e->>'score')::numeric,2)::text,'41.00','district WT = theme stall 38 + 3 launches') from x where cat='district' and e->>'key'='WT';
+select t_eq(round((e->>'score')::numeric,2)::text,'73.00','district WT = blocks A 34, B 36 average 35 + theme stall 38') from x where cat='district' and e->>'key'='WT';
 select t_eq(round((e->>'score')::numeric,2)::text,'34.00','block A = its best scored SHG') from x where cat='block' and e->>'key'='WT/A';
 select t_eq(round((e->>'score')::numeric,2)::text,'36.00','block B') from x where cat='block' and e->>'key'='WT/B';
 select t_eq(round((e->>'score')::numeric,2)::text,'37.50','State Assam') from x where cat='state' and e->>'key'='Assam';
@@ -84,7 +84,6 @@ select t_eq(coalesce(e->>'score','N/A'),'N/A','district with no stalls is N/A') 
 select t_eq(jsonb_array_length(admin_issues()->'discrepancy')::text,'0','no discrepancy below 3 marks');
 select admin_launch(jsonb_build_object('district','WT','product',p,'launch_date','2026-12-20','evidence','e')) from unnest(array['d','e','f','g']) p;
 select admin_launch(jsonb_build_object('id',id,'verified',true)) from launches;
-select t_eq(x->>'bonus','5','launch bonus capped at 5') from jsonb_array_elements(compute_results()->'district') x where x->>'key'='WT';
 select t_fail($$select admin_freeze('order 1')$$,'freeze while unlocked');
 select t_fail($$select admin_reopen('00000000-0000-0000-0000-000000000001','D-01','')$$,'reopen without reason');
 select admin_reopen('00000000-0000-0000-0000-000000000001','D-01','judge entry error');

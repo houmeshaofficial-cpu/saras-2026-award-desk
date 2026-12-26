@@ -9,7 +9,7 @@ export function download(name: string, text: string, type = "text/csv") {
 // stops a typed value being run as a spreadsheet formula
 const safe = (v: unknown) => (typeof v === "string" && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v ?? "");
 type Row = Record<string, unknown>;
-export const AWARDS: [string, string, number][] = [["district", "Best District", 45], ["block", "Best Block", 40], ["shg", "Best SHG", 40], ["state", "Best State", 40], ["stall", "Best Stall", 50], ["product", "Best Product", 50], ["tulm", "TULM (separate)", 40]];
+export const AWARDS: [string, string, number][] = [["district", "Best District", 80], ["block", "Best Block", 40], ["shg", "Best SHG", 40], ["state", "Best State", 40], ["stall", "Best Stall", 50], ["product", "Best Product", 50], ["tulm", "TULM (separate)", 40]];
 
 export function recipients(results: Record<string, Row[]>, tulmApproved: boolean) {
   return AWARDS.flatMap(([k, title]) => (results[k] ?? []).filter((r) => r.rank !== null && Number(r.rank) <= 3).map((r) => ({

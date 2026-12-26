@@ -313,7 +313,7 @@ function Thumb({ file }: { file: File }) {
 function Launches({ d, act }: P) {
   const [district, setDistrict] = useState("WT"), [product, setProduct] = useState(""), [date, setDate] = useState(""), [evidence, setEvidence] = useState("");
   return <>
-    <p className="note">One bonus mark per new product launched at the district theme stall during SARAS, at most 5 per district. A change of pack size alone does not count.</p>
+    <p className="note">For record only. Launches are not part of the district total: block average + theme stall score.</p>
     <div className="bar"><select value={district} onChange={(e) => setDistrict(e.target.value)}>{DISTRICTS.map((c) => <option key={c}>{c}</option>)}</select>
       <input placeholder="New product name" value={product} onChange={(e) => setProduct(e.target.value)} /><input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       <input placeholder="Evidence (who saw it, photo ref)" value={evidence} onChange={(e) => setEvidence(e.target.value)} />
@@ -334,17 +334,17 @@ function Results({ d, act }: P) {
     if (!order) return; const why = prompt("Committee decision (reference / reason):"); if (!why) return;
     act(() => rpc("admin_tie", { p_category: cat, p_order: order.split(",").map((x) => x.trim()), p_reason: why }));
   };
-  const stallsFor = (r: Row): string[] => cat === "district" ? d.results.stalls.filter((s) => s.affiliation === r.key && s.theme).map((s) => String(s.id))
+  const stallsFor = (r: Row): string[] => cat === "district" ? d.results.stalls.filter((s) => s.affiliation === r.key).map((s) => String(s.id))
     : cat === "block" ? [...new Set(d.links.filter((l) => d.stalls.some((x) => x.id === l.stall_id && x.eligible && !x.is_theme)).filter((l) => { const h = d.shgs.find((x) => x.id === l.shg_id)!; return `${h.affiliation}/${h.block}` === r.key; }).map((l) => l.stall_id))]
     : cat === "state" ? d.stalls.filter((s) => s.eligible && s.state === r.key).map((s) => s.id) : String(r.stall ?? "").split(", ").filter(Boolean);
-  const RULE: Record<string, string> = { district: "Marks of the district theme stall only, plus any verified launch bonus.", block: "The best scored SHG in the block's stall.", shg: "SHGs in the 58 block stalls.", stall: "Presentation marks of the 58 block stalls.", state: "Visiting State stalls." };
+  const RULE: Record<string, string> = { district: "Average score of all marked blocks in the district (out of 40) + district theme stall score (out of 40).", block: "The best scored SHG in the block's stall.", shg: "SHGs in the 58 block stalls.", stall: "Presentation marks of the 58 block stalls.", state: "Visiting State stalls." };
   const picked = rows.find((r) => r.key === sel);
   const who = (id: string) => d.profiles.find((x) => x.user_id === id)?.display_name;
   return <>
     <nav>{AWARDS.map(([k, t]) => <button key={k} aria-pressed={cat === k} onClick={() => { setCat(k); setSel(null); }}>{t}</button>)}</nav>
     <p className="warn">PROVISIONAL until approved and frozen.{cat === "tulm" && !d.settings.tulm_extra_approved && " TULM prizes are not yet sanctioned."}</p>
     <h3>{title[1]} · out of {title[2]} · full merit list</h3>{RULE[cat] && <p className="note">{RULE[cat]} Average of the judges who marked it.</p>}
-    <Table rows={rows.map((r) => ({ Rank: r.rank ?? "—", Entry: cat === "district" ? NAMES[r.entity as string] : r.entity, Recipient: r.recipient ?? "", District: r.district ?? "", Block: r.block ?? "", Stall: r.stall ?? "", Score: f2(r.score), ...(cat === "district" ? { "Theme stall": f2(r.base), "Launch bonus": r.bonus } : {}), "Judges": cat === "product" ? d.evals.filter((e) => e.nomination_id === r.key && !e.reopened).length : stallsFor(r).map((id) => `${id}: ${d.results.stalls.find((x) => x.id === id)?.received ?? 0}`).join(", "), Status: r.score === null ? "not marked" : "complete",
+    <Table rows={rows.map((r) => ({ Rank: r.rank ?? "—", Entry: cat === "district" ? NAMES[r.entity as string] : r.entity, Recipient: r.recipient ?? "", District: r.district ?? "", Block: r.block ?? "", Stall: r.stall ?? "", Score: f2(r.score), ...(cat === "district" ? { "Block average (/40)": f2(r.blockAvg), "Theme stall (/40)": f2(r.base), "Blocks marked": `${r.blocksScored} of ${r.blocks}` } : {}), "Judges": cat === "product" ? d.evals.filter((e) => e.nomination_id === r.key && !e.reopened).length : stallsFor(r).filter((id) => cat !== "district" || d.stalls.some((x) => x.id === id && x.is_theme)).map((id) => `${id}: ${d.results.stalls.find((x) => x.id === id)?.received ?? 0}`).join(", "), Status: r.score === null ? "not marked" : "complete",
       Tie: r.tie ? <button onClick={() => tie(r)}>TIE: record decision</button> : r.tieDecided ? "decided" : r.recipientTie ? "two SHGs tie in this State" : "", Detail: <button onClick={() => setSel(r.key as string)}>Judge marks</button> }))} />
     {picked && <div className="sheet"><h3>{String(picked.entity)}</h3>
       {cat === "product" ? <Table rows={d.evals.filter((e) => e.nomination_id === picked.key).map((e) => ({ Judge: who(e.judge), "Marks (5)": e.m.join(" "), Total: e.m.reduce((a, b) => a + b, 0), Remarks: e.remarks ?? "", Reopened: e.reopened }))} />
